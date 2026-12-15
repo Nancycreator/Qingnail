@@ -1,0 +1,270 @@
+import { merchantAuth } from "./merchant-auth";
+import {
+  profile,
+  managed,
+  sql,
+  display,
+  requireThat,
+  schema,
+  guest,
+  throttle,
+  validDay,
+  view,
+  insert,
+  occupied,
+  digest,
+  type Row,
+} from "./store";
+
+import { slotsFor, DAY, ymd, policyVersion, MIN, withStaffHours } from "../model";
+import { checkout, ready, refund, suffix } from "./pay";
+export const dynamic = "force-dynamic";
+async function handle(req: Request, headers: Headers) {
+  const origin = new URL(req.url).origin;
+  requireThat(
+    (!req.headers.get("origin") ||
+      new URL(req.headers.get("origin")!).host === new URL(req.url).host) &&
+      req.headers.get("content-type")?.startsWith("application/json"),
+  );
+  const raw = await req.text();
+  requireThat(raw.length <= 150000);
+  const b = JSON.parse(raw),
+    op = b.op;
+  const shop = typeof b.shop === "string" ? b.shop : "qing-nail";
+  if (op === "shop")
+    return { shop: display(await profile(shop)), now: Date.now() };
+  if (op === "slots" || op === "book") {
+    const s = await profile(shop);
+    validDay(b.date);
+    const busy = await occupied(s, b.date);
+    if (op === "slots") return { busy, now: Date.now(), rev: s.revision };
+    await throttle(req, "book", 10, 30 * MIN);
+    requireThat(b.revision === s.revision, "conflict");
+    const items = display(s).services.filter((v) => b.items?.includes(v.id));
+    requireThat(
+      Array.isArray(b.items) &&
+        items.length &&
+        items.length === b.items.length &&
+        items.every((v) => !v.quote),
+    );
+    const now = Date.now();
+    const slot = slotsFor(s, items, b.date, b.staff, busy, now).find(
+      (x) => x.ms === b.start && x.person.id === b.staff,
+    );
+    requireThat(slot, "conflict");
+    const early = b.start < now + 14 * DAY;
+    requireThat(
+      b.accept === true &&
+        (!early || b.early === true) &&
+        b.policy === policyVersion,
+    );
+    const g = guest.parse(
+      s.live
+        ? b
+        : {
+            ...b,
+            name: "Demo",
+            phone: "00000000",
+            email: "demo@example.invalid",
+            notes: "",
+          },
+    );
+    const total = items.reduce((a, x) => a + x.price, 0),
+      deposit = Math.round(total / 4);
+    requireThat(deposit === b.deposit && (!s.live || ready(shop)), "stripe");
+    const code = crypto.randomUUID().replaceAll("-", "");
+    const row = await insert(
+      s,
+      {
+        ...g,
+        items,
+        person: slot.person.name,
+        total,
+        deposit,
+        salon: s.name,
+        address: s.address,
+        early,
+        policy: policyVersion,
+      } as Parameters<typeof insert>[1],
+      b.staff,
+      b.start,
+      slot.mins,
+      code,
+    );
+    if (s.live) {
+      try {
+        return { order: view(row), url: await checkout(row, origin), code };
+      } catch {
+        await sql(
+          "UPDATE bookings SET status='expired' WHERE id=? AND status='pending'",
+          row.id,
+        ).run();
+        throw new Error("stripe");
+      }
+    }
+    return { order: view(row), code };
+  }
+  if (["lookup", "cancel", "withdraw"].includes(op)) {
+    requireThat(typeof b.code === "string" && b.code.length === 32, "code");
+    const row = await sql(
+      "SELECT * FROM bookings WHERE digest=?",
+      await digest(b.code),
+    ).first<Row>();
+    requireThat(row, "code");
+    if (op === "lookup") return { order: view(row) };
+    const now = Date.now();
+    requireThat(
+      row.status === "confirmed" &&
+        (op === "withdraw" ? now <= row.created + 14 * DAY : row.start > now),
+      "state",
+    );
+    const status =
+      op === "withdraw" || row.start - now >= DAY ? "refunding" : "review";
+    const result = await sql(
+      "UPDATE bookings SET status=?,reason=?,changed=? WHERE id=? AND status='confirmed'",
+      status,
+      op,
+      now,
+      row.id,
+    ).run();
+    requireThat(result.meta.changes, "state");
+    if (status === "refunding") await refund(row).catch(() => {});
+    return {
+      order: view(
+        (await sql("SELECT * FROM bookings WHERE id=?", row.id).first<Row>())!,
+      ),
+    };
+  }
+  requireThat(
+    [
+      "account",
+      "login",
+      "register",
+      "firstPassword",
+      "changePassword",
+      "logout",
+      "reload",
+      "save",
+      "manage",
+    ].includes(op),
+  );
+  const auth = await merchantAuth(req, b, headers);
+  if (!auth.owner) return auth;
+  const uid = auth.owner;
+  let s = await managed(uid);
+  requireThat(s, "auth");
+  if (op === "save") {
+    requireThat(s && s.revision === b.data?.revision, "conflict");
+    const clean = schema.parse(b.data);
+    if (clean.live)
+      requireThat(
+        ready(s.id) &&
+          clean.address &&
+          clean.legal &&
+          clean.phone &&
+          /^.+@.+\..+$/.test(clean.email) &&
+          clean.privacy.trim() &&
+          clean.services.length,
+        "stripe",
+      );
+    const updated = withStaffHours(
+      { ...clean, id: s.id, revision: s.revision + 1 },
+      s,
+    );
+    requireThat(JSON.stringify(updated).length < 120000);
+    const saved = await sql(
+      "UPDATE shops SET profile=?,revision=revision+1 WHERE id=? AND owner=? AND revision=?",
+      JSON.stringify(updated),
+      s.id,
+      uid,
+      s.revision,
+    ).run();
+    requireThat(saved.meta.changes, "conflict");
+    s = updated;
+  }
+  if (op === "manage") {
+    requireThat(s, "auth");
+    const row = await sql(
+      "SELECT * FROM bookings WHERE shop=? AND id=?",
+      s.id,
+      b.id,
+    ).first<Row>();
+    requireThat(row, "missing");
+    const now = Date.now(),
+      action = b.action;
+    const allowed: Record<string, string[]> = {
+      confirmed: ["completed", "review", "refunding"],
+      review: ["retained", "refunding"],
+      retained: ["refunding"],
+      refunding: ["refunding"],
+    };
+    requireThat(
+      allowed[row.status]?.includes(action) &&
+        (["completed", "review"].includes(action) ? row.start <= now : true),
+      "state",
+    );
+    const state =
+      action === "review"
+        ? "no-show"
+        : action === "refunding" && row.status === "confirmed"
+          ? "salon"
+          : row.reason;
+    const change = await sql(
+      "UPDATE bookings SET status=?,changed=?,reason=? WHERE id=? AND status=?",
+      action,
+      now,
+      state,
+      row.id,
+      row.status,
+    ).run();
+    requireThat(change.meta.changes, "state");
+    if (action === "refunding") await refund(row).catch(() => {});
+  }
+  const rows = s
+    ? await sql(
+        "SELECT * FROM bookings WHERE shop=? AND start>=? ORDER BY start",
+        s.id,
+        Date.now() - 90 * DAY,
+      ).all<Row>()
+    : null;
+  return {
+    shop: s,
+    orders: rows?.results.map(view) ?? [],
+    user: auth.email,
+    ready: s ? ready(s.id) : false,
+    suffix: s ? suffix(s.id) : "",
+  };
+}
+export async function POST(req: Request) {
+  try {
+    const headers = new Headers({ "Cache-Control": "private, no-store" });
+    const result = await handle(req, headers);
+    return Response.json(result, { headers });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : "invalid";
+    return Response.json(
+      {
+        error: [
+          "code",
+          "password",
+          "different",
+          "used",
+          "credentials",
+          "auth",
+          "state",
+          "missing",
+          "conflict",
+          "stripe",
+          "rate",
+          "taken",
+        ].includes(msg)
+          ? msg
+          : "invalid",
+      },
+      {
+        status: msg === "auth" ? 401 : msg === "rate" ? 429 : 400,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
+  }
+}

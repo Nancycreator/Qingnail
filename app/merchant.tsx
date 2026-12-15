@@ -1,0 +1,1099 @@
+"use client";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  type Shop,
+  type Order,
+  type Staff,
+  outsideTemplate,
+  type Service,
+  type T,
+  type Lang,
+  cats,
+  clock,
+  ymd,
+  dateText,
+  shopPath,
+  serviceLabel,
+  money,
+  lc,
+} from "./model";
+import { api, errorText, Modal, Loading, demo } from "./ui";
+import { MerchantLogin } from "./merchant-login";
+import { status } from "./history";
+import { blank, scan, parseMenu } from "./ocr";
+import { staff } from "./seed";
+import {
+  Check,
+  Trash2,
+  ScanLine,
+  CalendarDays,
+  Settings,
+  UsersRound,
+  BookOpen,
+  KeyRound,
+  RotateCcw,
+  RefreshCw,
+  Plus,
+  ChevronRight,
+  LogOut,
+  Share2,
+} from "lucide-react";
+type Props = { t: T; l: Lang };
+const toggle = <V,>(a: V[], v: V) =>
+  a.includes(v) ? a.filter((x) => x !== v) : [...a, v];
+function Days({
+  l,
+  days,
+  onChange,
+}: {
+  l: Lang;
+  days: number[];
+  onChange: (days: number[]) => void;
+}) {
+  return (
+    <div className="flex wrap">
+      {[1, 2, 3, 4, 5, 6, 0].map((n) => (
+        <button
+          key={n}
+          aria-pressed={days.includes(n)}
+          className={"chip " + (days.includes(n) ? "on" : "")}
+          onClick={() => onChange(toggle(days, n).sort())}
+        >
+          {new Intl.DateTimeFormat(lc(l), { weekday: "short" }).format(
+            new Date(2026, 1, 1 + n, 12),
+          )}
+        </button>
+      ))}
+    </div>
+  );
+}
+function Editor({
+  x,
+  change,
+  remove,
+  t,
+  l,
+}: { x: Service; change: (s: Service) => void; remove: () => void } & Props) {
+  const patch = (v: Partial<Service>) => change({ ...x, ...v });
+  return (
+    <details
+      className="lineEdit"
+      ref={(el) => {
+        if (el && !x.it) el.open = true;
+      }}
+    >
+      <summary>
+        <span>
+          {serviceLabel(x, l) || t("Nuovo servizio", "新项目", "New service")}
+        </span>{" "}
+        <b className={x.quote.includes("?") ? "accent" : ""}>
+          {x.quote || money(x.price, l)} · {x.mins} min
+        </b>
+      </summary>
+      {x.quote.includes("?") && (
+        <p className="notice">
+          {t(
+            "Importo da verificare. Correggi il prezzo e svuota il campo preventivo per attivare la prenotazione.",
+            "金额可疑，请校对并清空询价栏后再开放预约。",
+            "Check the amount. Correct the price and clear the quote field to enable booking.",
+          )}
+        </p>
+      )}
+      <div className="fields">
+        {(["it", "zh", "en"] as const).map((lang, i) => (
+          <label key={lang}>
+            {["Italiano *", "中文", "English"][i]}
+            <input
+              maxLength={120}
+              value={x[lang]}
+              onChange={(e) => patch({ [lang]: e.target.value })}
+            />
+          </label>
+        ))}
+        <label>
+          {t("Categoria", "分类", "Category")}
+          <select
+            value={x.cat}
+            onChange={(e) =>
+              patch({
+                cat: +e.target.value,
+                img: [0, 5, 6, 7, 8, 7][+e.target.value],
+              })
+            }
+          >
+            {cats(t).map((a, i) => (
+              <option key={i} value={i}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("Prezzo", "价格", "Price")} (€)
+          <input
+            type="number"
+            step=".01"
+            min="2"
+            defaultValue={x.price / 100}
+            onChange={(e) =>
+              patch({ price: Math.round(+e.target.value * 100) })
+            }
+          />
+        </label>
+        <label>
+          {t("Durata", "时长", "Duration")} (min)
+          <input
+            type="number"
+            min={5}
+            defaultValue={x.mins}
+            onChange={(e) => patch({ mins: +e.target.value })}
+          />
+        </label>
+        <label className="wide">
+          {t(
+            "Solo preventivo · lascia vuoto per prenotare",
+            "仅询价 · 清空此栏即可按定价预约",
+            "Quote only · clear to enable booking",
+          )}
+          <input
+            value={x.quote}
+            maxLength={120}
+            onChange={(e) => patch({ quote: e.target.value })}
+          />
+        </label>
+        <label>
+          {t("Immagine", "图片", "Image")}
+          <div className="flex">
+            <img className="thumb" src={"/service" + x.img + ".webp"} alt="" />
+            <select
+              value={x.img}
+              onChange={(e) => patch({ img: +e.target.value })}
+            >
+              {[
+                "Natural",
+                "Rosso",
+                "Lima",
+                "French",
+                "Smalto",
+                "Gel",
+                "Pedicure",
+                "Brow",
+                "Spa",
+              ].map((a, i) => (
+                <option key={i} value={i}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </div>
+        </label>
+      </div>
+      <div className="between">
+        {x.note && (
+          <span className="small">
+            {t("Origine", "原文", "Source")} · {x.note}
+          </span>
+        )}
+        <button className="link flex" onClick={remove}>
+          <Trash2 size={16} />
+          {t("Rimuovi", "移除", "Remove")}
+        </button>
+      </div>
+    </details>
+  );
+}
+function List({
+  rows,
+  update,
+  t,
+  l,
+}: { rows: Service[]; update: (x: Service[]) => void } & Props) {
+  return (
+    <div>
+      {rows.map((x, i) => (
+        <Editor
+          key={x.id}
+          x={x}
+          t={t}
+          l={l}
+          change={(v) => update(rows.map((other, j) => (i === j ? v : other)))}
+          remove={() => update(rows.filter((a) => a.id !== x.id))}
+        />
+      ))}
+    </div>
+  );
+}
+function Importer({
+  t,
+  l,
+  done,
+  close,
+}: { done: (rows: Service[]) => void; close: () => void } & Props) {
+  const [src, file] = useState(""),
+    [angle, turn] = useState(0),
+    [language, set] = useState("ita"),
+    [cols, split] = useState(1),
+    [raw, text] = useState(""),
+    [rows, update] = useState<Service[]>([]),
+    [progress, tick] = useState(-1),
+    [error, err] = useState(""),
+    [ok, check] = useState(false);
+  const img = useRef<HTMLImageElement>(null);
+  useEffect(
+    () => () => {
+      if (src) URL.revokeObjectURL(src);
+    },
+    [src],
+  );
+  function parse(val: string) {
+    const result = parseMenu(val);
+    update(result);
+    check(false);
+    err(
+      result.length
+        ? ""
+        : t(
+            "Nessuna riga riconosciuta. Correggi il testo o ruota la foto.",
+            "未识别项目，请旋转图片或修正文字。",
+            "No rows found. Rotate the image or correct the text.",
+          ),
+    );
+  }
+  async function read() {
+    if (!img.current) return;
+    tick(0);
+    err("");
+    try {
+      const result = await scan(img.current, angle, language, cols, tick);
+      text(result);
+      parse(result);
+    } catch {
+      err(
+        t(
+          "Lettura non riuscita. Riprova o incolla il testo.",
+          "识别失败，请重试或粘贴文字。",
+          "Could not scan. Retry or paste text.",
+        ),
+      );
+    } finally {
+      tick(-1);
+    }
+  }
+  return (
+    <Modal
+      title={t("Importa con AI", "AI 录入价格表", "AI price import")}
+      close={close}
+    >
+      <p className="small">
+        {t(
+          "La foto resta su questo dispositivo. Allinea le righe in orizzontale. Verifica prezzi, scritte a mano e durate prima di salvare.",
+          "照片仅在本机识别。请把文字转正，核对金额、手写改价及预估时长后再保存。",
+          "Photo processed on this device. Rotate text upright. Check prices, handwriting and estimated durations before saving.",
+        )}
+      </p>
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        disabled={progress >= 0}
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) {
+            file(URL.createObjectURL(f));
+            turn(0);
+            text("");
+            update([]);
+            check(false);
+          }
+        }}
+      />
+      {src && (
+        <>
+          <div className="scanPreview">
+            <img
+              ref={img}
+              src={src}
+              style={{ transform: "rotate(" + angle + "deg)" }}
+              alt="Listino"
+            />
+          </div>
+          <div className="flex">
+            <button
+              className="round"
+              onClick={() => turn((angle + 270) % 360)}
+              aria-label="Rotate"
+            >
+              <RotateCcw size={18} />
+            </button>
+            <select value={language} onChange={(e) => set(e.target.value)}>
+              <option value="ita">Italiano</option>
+              <option value="chi_sim">中文</option>
+            </select>
+            <select value={cols} onChange={(e) => split(+e.target.value)}>
+              {[1, 2].map((n) => (
+                <option key={n} value={n}>
+                  {n} {t("col.", "栏", "col.")}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button className="primary" disabled={progress >= 0} onClick={read}>
+            <ScanLine size={18} />
+            {progress >= 0
+              ? progress + "%"
+              : t("Leggi foto", "开始识别", "Scan image")}
+          </button>
+        </>
+      )}
+      <label>
+        {t(
+          "Testo del listino · una riga per servizio",
+          "价目表文字 · 每行一个项目",
+          "Menu text · one item per line",
+        )}
+        <textarea
+          value={raw}
+          onChange={(e) => {
+            text(e.target.value);
+            update([]);
+            check(false);
+          }}
+          placeholder={"Manicure €12,00\nPedicure €28,00"}
+        />
+      </label>
+      <button
+        className="outline"
+        disabled={!raw.trim() || progress >= 0}
+        onClick={() => parse(raw)}
+      >
+        {t("Estrai righe", "提取项目", "Extract services")}
+      </button>
+      {error && <div className="error">{error}</div>}
+      {!!rows.length && (
+        <>
+          <h3>
+            {t("Da verificare", "待核对", "Review")} · {rows.length}
+          </h3>
+          <span className="notice">
+            {t(
+              "Confronta ogni riga con la foto. Le righe mancanti vanno aggiunte a mano.",
+              "请对照照片检查漏项与错价。缺失的项目可在草稿里手动添加。",
+              "Compare with the photo. Add any missing items manually.",
+            )}
+          </span>
+          <List rows={rows} update={update} l={l} t={t} />
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={ok}
+              onChange={(e) => check(e.target.checked)}
+            />
+            {t(
+              "Ho verificato voci, prezzi e durate.",
+              "已核对项目、价格和时长。",
+              "I reviewed all entries, prices and durations.",
+            )}
+          </label>
+          <button
+            className="primary"
+            disabled={
+              !ok ||
+              progress >= 0 ||
+              rows.some((r) => !r.it.trim() || r.price < 200 || r.mins < 5)
+            }
+            onClick={() => done(rows)}
+          >
+            {t("Aggiungi alla bozza", "加入草稿", "Add to draft")}
+          </button>
+        </>
+      )}
+    </Modal>
+  );
+}
+function TeamMember({
+  p,
+  s,
+  change,
+  remove,
+  t,
+  l,
+}: {
+  p: Staff;
+  s: Shop;
+  change: (p: Staff) => void;
+  remove: () => void;
+} & Props) {
+  const [away, day] = useState("");
+  const set = (v: Partial<Staff>) => change({ ...p, ...v });
+  return (
+    <details className="lineEdit">
+      <summary>{p.name || "—"}</summary>
+      <div className="stack">
+        <label>
+          {t("Nome", "姓名", "Name")}
+          <input
+            value={p.name}
+            onChange={(e) => set({ name: e.target.value })}
+          />
+        </label>
+        <strong>
+          {t("Orario di lavoro", "工作时间", "Working hours")} · Europe/Rome
+        </strong>
+        <Days l={l} days={p.days} onChange={(days) => set({ days })} />
+        {[1, 2, 3, 4, 5, 6, 0]
+          .filter((n) => p.days.includes(n))
+          .map((n) => {
+            const shift = p.hours?.[n] ?? { open: s.open, close: s.close };
+            const label = new Intl.DateTimeFormat(lc(l), {
+              weekday: "short",
+            }).format(new Date(2026, 1, 1 + n, 12));
+            return (
+              <div key={n}>
+                <div className="flex">
+                  <strong style={{ minWidth: "3em" }}>{label}</strong>
+                  {(["open", "close"] as const).map((field) => (
+                    <input
+                      key={field}
+                      type="time"
+                      aria-label={[
+                        p.name,
+                        label,
+                        field === "open"
+                          ? t("Inizio", "开始", "Start")
+                          : t("Fine", "结束", "End"),
+                      ].join(" ")}
+                      value={clock(shift[field])}
+                      onChange={(e) => {
+                        if (!e.target.value) return;
+                        const [h, m] = e.target.value.split(":").map(Number);
+                        set({
+                          hours: {
+                            ...p.hours,
+                            [n]: { ...shift, [field]: h * 60 + m },
+                          },
+                        });
+                      }}
+                    />
+                  ))}
+                </div>
+                {shift.open >= shift.close && (
+                  <p className="error">
+                    {t(
+                      "L’orario di fine deve seguire l’inizio.",
+                      "结束时间须晚于开始时间。",
+                      "End time must be after start time.",
+                    )}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        <strong>{t("Ferie", "休假", "Days off")}</strong>
+        <div className="flex wrap">
+          {p.away.map((x) => (
+            <button
+              className="chip"
+              key={x}
+              onClick={() => set({ away: toggle(p.away, x) })}
+            >
+              {x} ×
+            </button>
+          ))}
+        </div>
+        <div className="flex">
+          <input
+            type="date"
+            value={away}
+            onChange={(e) => day(e.target.value)}
+          />
+          <button
+            className="outline"
+            disabled={!away || p.away.includes(away)}
+            onClick={() => {
+              set({ away: [...p.away, away] });
+              day("");
+            }}
+          >
+            {t("Aggiungi ferie", "添加休假", "Day off")}
+          </button>
+        </div>
+        <p className="notice">
+          {t(
+            "Minuti per ogni servizio. Vuoto = durata standard, 0 = non disponibile. Prezzi uguali per tutto il team.",
+            "按项目设置分钟数。留空使用标准时长，填 0 表示不提供，全员使用统一价格。",
+            "Minutes per service. Leave blank for default, 0 to disable. Same price for all staff.",
+          )}
+        </p>
+        {s.services.map((x) => (
+          <label className="timing" key={x.id}>
+            {serviceLabel(x, l)}
+            <input
+              type="number"
+              min={0}
+              max={480}
+              placeholder={String(x.mins)}
+              value={p.time[x.id] ?? ""}
+              onChange={(e) => {
+                const time = { ...p.time };
+                if (!e.target.value) delete time[x.id];
+                else time[x.id] = +e.target.value;
+                set({ time });
+              }}
+            />
+          </label>
+        ))}
+        {s.team.length > 1 && (
+          <button className="link" onClick={remove}>
+            {t("Rimuovi dal team", "移除员工", "Remove professional")}
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
+type Account = {
+  shop: Shop | null;
+  orders: Order[];
+  user: string;
+
+  ready: boolean;
+  suffix: string;
+  anonymous?: boolean;
+};
+export function Merchant({ l, t }: Props) {
+  const [account, set] = useState<Account>(),
+    [s, draft] = useState<Shop | null>(null),
+    [tab, show] = useState(0),
+    [security, settings] = useState(false),
+    [changed, updated] = useState(false),
+    [pending, wait] = useState(false),
+    [error, err] = useState(""),
+    [saved, success] = useState(false);
+  const [importing, scanMenu] = useState(false),
+    [filter, date] = useState(""),
+    [by, who] = useState(""),
+    [job, act] = useState<{ o: Order; action: string; verb: string }>(),
+    [added, add] = useState<Service>();
+  const labels = [
+    t("Agenda", "预约管理", "Appointments"),
+    t("Listino", "价目表", "Price list"),
+    t("Team", "员工排班", "Team"),
+    t("Impostazioni", "店铺设置", "Settings"),
+  ];
+  async function call(op: string, body: object = {}) {
+    wait(true);
+    err("");
+    success(false);
+    try {
+      const a = await api(op, body);
+      if (op === "logout") {
+        location.replace("/?merchant=1");
+        return;
+      }
+      set(a);
+      if (op === "manage" || op === "reload") {
+        act(undefined);
+      } else draft(a.shop);
+      success(op === "save");
+    } catch (e) {
+      if ((e as Error).message === "auth") {
+        draft(null);
+        set(undefined);
+        settings(false);
+        act(undefined);
+      }
+      err(errorText(e, t));
+    } finally {
+      wait(false);
+    }
+  }
+  useEffect(() => {
+    call("account");
+  }, []);
+  const alert = error && (
+    <div role="alert" className="error">
+      {error}
+    </div>
+  );
+  const controls = (
+    <div className="flex between wrap">
+      <a className="link" href="/">
+        {t("Torna al sito", "返回网站", "Back to site")}
+      </a>
+      {account?.user && (
+        <div className="flex wrap">
+          <button
+            className="link flex"
+            disabled={pending}
+            onClick={() => {
+              updated(false);
+              settings(true);
+            }}
+          >
+            <KeyRound size={17} />
+            {t("Cambia password", "修改密码", "Change password")}
+          </button>
+          <button
+            className="flex small"
+            disabled={pending}
+            onClick={() => call("logout")}
+          >
+            <LogOut size={15} />
+            {t("Esci", "退出登录", "Sign out")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+  const icons = [CalendarDays, BookOpen, UsersRound, Settings];
+  if (!s || !account)
+    return (
+      <main className="container">
+        {!account && pending ? (
+          <Loading />
+        ) : (
+          <MerchantLogin
+            t={t}
+            complete={async (registered) => {
+              const a = await api("account");
+              if (!a.shop) throw new Error("cookie");
+              err("");
+              set(a);
+              draft(a.shop);
+              show(registered ? 1 : 0);
+            }}
+          />
+        )}
+        {alert}
+      </main>
+    );
+  const outside = s.team
+    .filter((p) => outsideTemplate(s, p))
+    .map((p) => p.name);
+  const dirty = JSON.stringify(s) !== JSON.stringify(account.shop);
+  function patch(v: Partial<Shop>) {
+    draft({ ...s!, ...v });
+    success(false);
+  }
+  const orders = account.orders.filter(
+    (o) => (!by || o.staff === by) && (!filter || ymd(o.start) === filter),
+  );
+  const actions = (o: Order) => {
+    const buttons: Record<string, string> = {};
+    if (o.status === "confirmed" && o.start <= Date.now()) {
+      buttons.completed = t("Completata", "已到店完成", "Completed");
+      buttons.review = t("Assenza", "未到店", "No-show");
+    }
+    if (o.status === "review")
+      buttons.retained = t(
+        "Trattieni dopo verifica",
+        "核实后保留定金",
+        "Retain after review",
+      );
+    if (["confirmed", "refunding", "review", "retained"].includes(o.status))
+      buttons.refunding =
+        o.status === "confirmed"
+          ? t("Annulla e rimborsa", "取消并退款", "Cancel & refund")
+          : t("Rimborsa", "退还定金", "Refund");
+    return Object.entries(buttons).map(([action, verb]) => (
+      <button
+        className="outline"
+        key={action}
+        onClick={() => act({ o, verb, action })}
+      >
+        {verb}
+      </button>
+    ));
+  };
+  return (
+    <main className="merchant container stack">
+      {controls}
+      {changed && (
+        <div className="notice" role="status">
+          {t("Password aggiornata.", "密码已修改。", "Password updated.")}
+        </div>
+      )}
+      {security && (
+        <Modal
+          title={t("Cambia password", "修改密码", "Change password")}
+          close={() => settings(false)}
+        >
+          <MerchantLogin
+            t={t}
+            current={account.user}
+            complete={async () => {
+              settings(false);
+              updated(true);
+            }}
+          />
+        </Modal>
+      )}
+      <div className="between wrap">
+        <h2>{s.name}</h2>
+        <a
+          className="outline"
+          target="_blank"
+          rel="noreferrer"
+          href={shopPath(s.id)}
+        >
+          {t("Pagina pubblica", "顾客页面", "Public page")}
+          <ChevronRight size={17} />
+        </a>
+      </div>
+      <div className="tabs">
+        {labels.map((v, i) => {
+          const Icon = icons[i];
+          return (
+            <button
+              key={v}
+              className={"chip " + (i === tab ? "on" : "")}
+              onClick={() => show(i)}
+            >
+              <Icon size={17} />
+              {v}
+            </button>
+          );
+        })}
+      </div>
+      <div className="dashboard stack">
+        <div className="between wrap">
+          <h3>
+            {labels[tab]} {tab === 1 ? "· " + s.services.length : ""}
+          </h3>
+          {tab === 0 && (
+            <button
+              className="round"
+              aria-label="Refresh"
+              disabled={pending}
+              onClick={() => call("reload")}
+            >
+              <RefreshCw size={17} />
+            </button>
+          )}
+          {tab === 1 && (
+            <button className="outline" onClick={() => scanMenu(true)}>
+              <ScanLine size={18} />
+              {t("Importa con AI", "AI 导入价格表", "AI import")}
+            </button>
+          )}
+        </div>
+        {tab === 0 && (
+          <>
+            {!s.live && <div className="notice">{demo(t)}</div>}
+            <div className="fields">
+              <input
+                type="date"
+                value={filter}
+                onChange={(e) => date(e.target.value)}
+              />
+              <select value={by} onChange={(e) => who(e.target.value)}>
+                <option value="">
+                  {t("Tutto il team", "全部员工", "All staff")}
+                </option>
+                {s.team.map((p) => (
+                  <option value={p.id} key={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="outline"
+                onClick={() => {
+                  date("");
+                  who("");
+                }}
+              >
+                {t("Tutte le date", "全部日期", "All dates")}
+              </button>
+            </div>
+            {!orders.length && (
+              <p className="muted">
+                {t("Nessuna prenotazione.", "暂无预约。", "No appointments.")}
+              </p>
+            )}
+            {orders.map((o) => (
+              <div className="agenda stack" key={o.id}>
+                <div className="between wrap">
+                  <b>
+                    {dateText(o.start, l)} · {o.receipt.person} ·{" "}
+                    {(o.end - o.start) / 60000} min
+                  </b>
+                  <span className="accent">{status(o, t)}</span>
+                </div>
+                <p>
+                  {o.receipt.items.map((x) => serviceLabel(x, l)).join(" + ")} ·{" "}
+                  {money(o.receipt.total, l)} · 25%{" "}
+                  {money(o.receipt.deposit, l)}
+                </p>
+                {o.mode !== "demo" && (
+                  <p>
+                    {o.receipt.name} · {o.receipt.phone} · {o.receipt.email}
+                    <br />
+                    {o.receipt.notes}
+                  </p>
+                )}
+                <small>
+                  #{o.id.slice(0, 8)} · {dateText(o.changed, l)} {o.reason}
+                </small>
+                <div className="flex wrap">{actions(o)}</div>
+              </div>
+            ))}
+          </>
+        )}
+        {tab === 1 && (
+          <>
+            {s.id === "qing-nail" && (
+              <div className="notice">
+                {t(
+                  "Verifica le modifiche a penna. In fondo alla foto si legge €35 → €38 senza nome completo. Voce non pubblicata. Conferma anche “€25 + 3”.",
+                  "请核实手写改价。照片最下方另有 €35 改 €38，项目名称被截断，未单独上架。足部护理“€25 + 3”待核实。",
+                  "Check handwritten edits. A final €35 → €38 line has no visible title and was omitted. Confirm “€25 + 3” too.",
+                )}
+              </div>
+            )}
+            <button className="outline" onClick={() => add(blank())}>
+              <Plus size={18} />
+              {t("Aggiungi servizio", "新增项目", "Add service")}
+            </button>
+            <List
+              rows={s.services}
+              update={(services) => patch({ services })}
+              l={l}
+              t={t}
+            />
+          </>
+        )}
+        {tab === 2 && (
+          <>
+            {s.team.map((p) => (
+              <TeamMember
+                p={p}
+                s={s}
+                t={t}
+                key={p.id}
+                l={l}
+                change={(v) =>
+                  patch({ team: s.team.map((a) => (a.id === p.id ? v : a)) })
+                }
+                remove={() =>
+                  patch({ team: s.team.filter((a) => a.id !== p.id) })
+                }
+              />
+            ))}
+            <button
+              className="outline"
+              onClick={() =>
+                patch({
+                  team: [
+                    ...s.team,
+                    staff(
+                      crypto.randomUUID(),
+                      t("Nuovo membro", "新员工", "New member"),
+                      {},
+                      s,
+                    ),
+                  ],
+                })
+              }
+            >
+              <Plus size={16} />
+              {t("Aggiungi al team", "新增员工", "Add professional")}
+            </button>
+          </>
+        )}
+        {tab === 3 && (
+          <>
+            <label>
+              {t("Link da condividere", "店铺分享链接", "Share link")}
+              <input
+                readOnly
+                value={location.origin + shopPath(s.id)}
+                onClick={(e) => e.currentTarget.select()}
+              />
+            </label>
+            <div className="fields">
+              {(["name", "address", "phone", "email", "legal"] as const).map(
+                (key, i) => (
+                  <label key={key}>
+                    {
+                      [
+                        t("Salone", "店名", "Name"),
+                        t("Indirizzo", "地址", "Address"),
+                        t("Telefono", "电话", "Phone"),
+                        t(
+                          "Email pubblica",
+                          "对外联系邮箱",
+                          "Public contact email",
+                        ),
+                        t(
+                          "Ragione sociale e P.IVA",
+                          "公司名称及税号",
+                          "Legal name & VAT ID",
+                        ),
+                      ][i]
+                    }
+                    <input
+                      value={s[key]}
+                      onChange={(e) => patch({ [key]: e.target.value })}
+                    />
+                  </label>
+                ),
+              )}
+            </div>
+            <label>
+              {t("Informativa privacy", "隐私声明", "Privacy notice")}
+              <textarea
+                value={s.privacy}
+                onChange={(e) => patch({ privacy: e.target.value })}
+              />
+            </label>
+            <h3>{t("Apertura", "营业时间", "Opening hours")} · Europe/Rome</h3>
+            <p className="small">
+              {t(
+                "Questi orari sono il modello per i nuovi membri. Le disponibilità dipendono dai turni del team.",
+                "此处为新增员工的默认模板，可约时间按每位员工的排班计算。",
+                "These hours are a template for new staff. Staff shifts determine availability.",
+              )}
+            </p>
+            <Days l={l} days={s.days} onChange={(days) => patch({ days })} />
+            <div className="flex">
+              {(["open", "close"] as const).map((key) => (
+                <input
+                  type="time"
+                  key={key}
+                  value={clock(s[key])}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      const [h, m] = e.target.value.split(":").map(Number);
+                      patch({ [key]: h * 60 + m });
+                    }
+                  }}
+                />
+              ))}
+            </div>
+            <h3>Stripe · 25%</h3>
+            <div className="notice">
+              {account.ready
+                ? t(
+                    "Stripe configurato. Verifica contratto, listino e orari prima di attivare.",
+                    "已配置 Stripe。启用前请核对条款、价格和排班。",
+                    "Stripe configured. Verify terms, prices and staff before enabling.",
+                  )
+                : t(
+                    "Per i pagamenti, configura questi segreti sul server. Non inserirli nei dati pubblici.",
+                    "需在服务器端配置以下密钥。不要填入公开资料。",
+                    "Configure these secrets on the server. Keep them out of public fields.",
+                  )}
+              <p>
+                STRIPE_SECRET_KEY{account.suffix}
+                <br />
+                STRIPE_WEBHOOK_SECRET{account.suffix}
+                <br />
+                Webhook · {location.origin}/api/stripe?shop={s.id}
+              </p>
+            </div>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                disabled={!account.ready}
+                checked={s.live}
+                onChange={(e) => patch({ live: e.target.checked })}
+              />
+              {t(
+                "Abilita prenotazioni e pagamenti Stripe",
+                "启用真实预约与 Stripe 付款",
+                "Enable live bookings and Stripe payments",
+              )}
+            </label>
+          </>
+        )}
+      </div>
+      <div className="saveBar stack">
+        {alert}
+        {(saved || dirty) && outside.length > 0 && (
+          <div role="status" className="notice">
+            <b>{outside.join(", ")}</b> ·{" "}
+            {t(
+              "Turni fuori dagli orari del salone. Dopo il salvataggio questi orari sono prenotabili.",
+              "排班超出门店营业时间。保存后顾客仍可预约这些时段。",
+              "Shifts outside salon hours. Customers can book them once saved.",
+            )}
+          </div>
+        )}
+        {saved && <b className="accent">{t("Salvato", "已保存", "Saved")}</b>}
+        {dirty && (
+          <div className="between wrap">
+            <span>
+              {t("Bozza non pubblicata", "草稿尚未发布", "Unpublished changes")}
+            </span>
+            <button
+              className="primary"
+              disabled={pending}
+              onClick={() => call("save", { data: s })}
+            >
+              <Check size={18} />
+              {t("Salva e pubblica", "保存并发布", "Save & publish")}
+            </button>
+          </div>
+        )}
+      </div>
+      {importing && (
+        <Importer
+          t={t}
+          l={l}
+          close={() => scanMenu(false)}
+          done={(rows) => {
+            patch({ services: [...rows, ...s.services] });
+            scanMenu(false);
+          }}
+        />
+      )}
+      {added && (
+        <Modal
+          title={t("Aggiungi servizio", "新增项目", "Add service")}
+          close={() => add(undefined)}
+        >
+          <Editor
+            x={added}
+            t={t}
+            l={l}
+            change={add}
+            remove={() => add(undefined)}
+          />
+          <button
+            className="primary"
+            disabled={!added.it || added.price < 200}
+            onClick={() => {
+              patch({ services: [added, ...s.services] });
+              add(undefined);
+            }}
+          >
+            OK
+          </button>
+        </Modal>
+      )}
+      {job && (
+        <Modal title={job.verb} close={() => act(undefined)}>
+          <p>
+            {dateText(job.o.start, l)} · {job.o.receipt.name} ·{" "}
+            {money(job.o.receipt.deposit, l)}
+          </p>
+          <p>
+            {t(
+              "Verifica la motivazione e i diritti del cliente. Eventuali somme ulteriori vanno gestite separatamente.",
+              "请核查原因和顾客的法定权利。额外应付金额需单独处理。",
+              "Check the reason and statutory rights. Handle any additional amount separately.",
+            )}
+          </p>
+          {alert}
+          <button
+            disabled={pending}
+            className="primary"
+            onClick={() => call("manage", { id: job.o.id, action: job.action })}
+          >
+            {job.verb}
+          </button>
+        </Modal>
+      )}
+    </main>
+  );
+}

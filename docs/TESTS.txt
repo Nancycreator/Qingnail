@@ -1,0 +1,17 @@
+✔ B-001: save Giulia Sunday, reload as owner and customer, then reserve (245.821125ms)
+✔ B-001: existing Giulia record with Sunday enabled and no hours field (0.218417ms)
+✔ B-001: weekday 1 follows only staff hours (0.113292ms)
+✔ B-001: weekday 2 follows only staff hours (0.050333ms)
+✔ B-001: weekday 3 follows only staff hours (0.041125ms)
+✔ B-001: weekday 4 follows only staff hours (0.04ms)
+✔ B-001: weekday 5 follows only staff hours (0.038375ms)
+✔ B-001: weekday 6 follows only staff hours (0.033292ms)
+✔ B-001: weekday 0 follows only staff hours (0.044125ms)
+✔ B-001: Europe/Rome DST Sunday 2026-03-29 (0.076042ms)
+✔ B-001: Europe/Rome DST Sunday 2026-10-25 (0.032208ms)
+✔ B-001: spring-forward gap has no invented slots, including when a shift ends at 02:00 (0.082ms)
+✔ B-001: fall-back hour appears once, with the earlier timestamp (0.045458ms)
+ℹ tests 13
+ℹ pass 13
+ℹ fail 0
+PASS: prices, 25% deposit, consent, DST, assignment, overlapping writes, cancellation, private management, late review

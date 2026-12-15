@@ -1,0 +1,234 @@
+export type Lang = "it" | "zh" | "en";
+export type T = (it: string, zh: string, en: string) => string;
+export const translate =
+  (lang: Lang): T =>
+  (it, zh, en) =>
+    ({ it, zh, en })[lang] || it;
+export const categories = [
+  ["Manicure", "手部美甲", "Manicure"],
+  ["Gel", "凝胶美甲", "Gel"],
+  ["Pedicure", "足部护理", "Pedicure"],
+  ["Depilazione", "脱毛", "Waxing"],
+  ["Massaggi", "按摩", "Massage"],
+  ["Viso e ciglia", "面部与美睫", "Face & lashes"],
+];
+export const cats = (t: T) => categories.map((a) => t(a[0], a[1], a[2]));
+export type Service = {
+  id: string;
+  cat: number;
+  it: string;
+  zh: string;
+  en: string;
+  price: number;
+  mins: number;
+  img: number;
+  quote: string;
+  note: string;
+};
+export type Shift = { open: number; close: number };
+export type Staff = {
+  // 0 is Sunday. Minutes are wall-clock times in Europe/Rome.
+  hours?: Record<number, Shift>;
+  id: string;
+  name: string;
+  days: number[];
+  time: Record<string, number>;
+  away: string[];
+};
+export type Shop = {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  legal: string;
+  open: number;
+  close: number;
+  days: number[];
+  services: Service[];
+  team: Staff[];
+  live: boolean;
+  revision: number;
+  privacy: string;
+};
+export type Busy = { staff: string; start: number; end: number };
+export type Receipt = {
+  items: Service[];
+  person: string;
+  name: string;
+  email: string;
+  phone: string;
+  notes: string;
+  total: number;
+  deposit: number;
+  salon: string;
+  address: string;
+  early: boolean;
+  lang: Lang;
+};
+export type Order = Busy & {
+  id: string;
+  shop: string;
+  mode: string;
+  receipt: Receipt;
+  created: number;
+  changed: number;
+  reason: string | null;
+  status: string;
+  expires: number;
+};
+export const DAY = 86400000,
+  MIN = 60000,
+  zone = "Europe/Rome";
+export const lc = (l: Lang) => ({ it: "it-IT", en: "en-GB", zh: "zh-CN" })[l];
+const romeDay = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: zone,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+export const ymd = (ms: number) => romeDay.format(ms);
+export const dateText = (
+  ms: number,
+  l: Lang,
+  options: Intl.DateTimeFormatOptions = {
+    dateStyle: "medium",
+    timeStyle: "short",
+  },
+) => new Intl.DateTimeFormat(lc(l), { timeZone: zone, ...options }).format(ms);
+export const clock = (m: number) =>
+  [Math.floor(m / 60), m % 60].map((n) => String(n).padStart(2, "0")).join(":");
+export const midnight = (d: string) => Date.parse(d + "T00:00:00Z");
+export const plusDay = (d: string, n: number) =>
+  new Date(midnight(d) + n * DAY).toISOString().slice(0, 10);
+export const weekday = (d: string) => new Date(midnight(d)).getUTCDay();
+const romeHour = new Intl.DateTimeFormat("en-GB", {
+  timeZone: zone,
+  hour: "2-digit",
+  hourCycle: "h23",
+});
+// Rome changes at 01:00 UTC. Keep the first occurrence of a repeated hour;
+// spring-forward times with no matching instant are excluded by slotsFor.
+function romeDayClock(d: string) {
+  const utc = midnight(d);
+  const before = Number(romeHour.format(utc)) * 60;
+  const after = (Number(romeHour.format(utc + 12 * 60 * MIN)) - 12) * 60;
+  const instant = (minutes: number) =>
+    utc + (minutes - (minutes < 60 + before ? before : after)) * MIN;
+  const missing = (minutes: number) =>
+    minutes >= 60 + before && minutes < 60 + after;
+  return { instant, missing };
+}
+export function atRome(d: string, minutes: number) {
+  const local = romeDayClock(d);
+  return local.missing(minutes) ? NaN : local.instant(minutes);
+}
+
+export function templateHours({ open, close }: Shift): Record<number, Shift> {
+  return Object.fromEntries(
+    Array.from({ length: 7 }, (_, i) => [i, { open, close }]),
+  );
+}
+// Old profiles saved only weekday flags. Freeze their original template
+// when loaded, so future edits to display hours do not move existing shifts.
+export function withStaffHours(s: Shop, previous?: Shop): Shop {
+  return {
+    ...s,
+    team: s.team.map((p) => ({
+      ...p,
+      hours: {
+        ...templateHours(s),
+        // A pre-upgrade editor sends weekday flags without shift times.
+        ...previous?.team.find((staff) => staff.id === p.id)?.hours,
+        ...p.hours,
+      },
+    })),
+  };
+}
+export function outsideTemplate(s: Shop, p: Staff) {
+  return p.days.some((day) => {
+    const shift = p.hours?.[day] ?? s;
+    return (
+      !s.days.includes(day) || shift.open < s.open || shift.close > s.close
+    );
+  });
+}
+export const money = (cents: number, l: Lang) =>
+  new Intl.NumberFormat(lc(l), {
+    style: "currency",
+    currency: "EUR",
+    minimumFractionDigits: cents % 100 ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(cents / 100);
+export const duration = (n: number, t: T) =>
+  n >= 60
+    ? Math.floor(n / 60) +
+      t(" h", " 小时", " h") +
+      (n % 60 ? " " + (n % 60) + t(" min", " 分钟", " min") : "")
+    : n + t(" min", " 分钟", " min");
+export const lengthFor = (person: Staff, items: Service[]) =>
+  items.reduce((sum, s) => sum + (person.time[s.id] ?? s.mins), 0);
+export const capable = (person: Staff, items: Service[]) =>
+  items.every((s) => person.time[s.id] !== 0);
+export const slotsFor = (
+  s: Shop,
+  items: Service[],
+  date: string,
+  who: string,
+  busy: Busy[],
+  now: number,
+) => {
+  type Slot = { ms: number; person: Staff; mins: number; label: string };
+  const slots = new Map<number, Slot>();
+  if (!items.length) return [];
+  const day = weekday(date);
+  const local = romeDayClock(date);
+  for (const person of s.team) {
+    if (
+      (who && who !== person.id) ||
+      !person.days.includes(day) ||
+      person.away.includes(date) ||
+      !capable(person, items)
+    )
+      continue;
+    const { open, close } = person.hours?.[day] ?? s;
+    const mins = lengthFor(person, items);
+    const end = local.instant(local.missing(close) ? 180 : close);
+    for (let i = open; i < close; i += 15) {
+      if (local.missing(i)) continue;
+      const ms = local.instant(i);
+      if (ms < now + 60 * MIN || ms + mins * MIN > end || slots.has(ms))
+        continue;
+      if (
+        busy.some(
+          (b) =>
+            b.staff === person.id && b.start < ms + mins * MIN && b.end > ms,
+        )
+      )
+        continue;
+      slots.set(ms, { ms, person, mins, label: clock(i) });
+    }
+  }
+  return Array.from(slots.values()).sort((a, b) => a.ms - b.ms);
+};
+export const shopPath = (id: string) =>
+  id === "qing-nail" ? "/" : "/?s=" + encodeURIComponent(id);
+export function law(n: number) {
+  if (n === 54)
+    return "https://www.normattiva.it/atto/caricaDettaglioAtto?atto.codiceRedazionale=26G00002&atto.dataPubblicazioneGazzetta=2026-01-08&qId=&tipoDettaglio=originario";
+  const civil = n === 1385;
+  return (
+    "https://www.gazzettaufficiale.it/atto/serie_generale/caricaArticolo?art.codiceRedazionale=" +
+    (civil
+      ? "042U0262&art.dataPubblicazioneGazzetta=1942-04-04&art.flagTipoArticolo=2"
+      : "005G0232&art.dataPubblicazioneGazzetta=2005-10-08&art.flagTipoArticolo=0") +
+    "&art.idArticolo=" +
+    n +
+    "&art.idGruppo=" +
+    (civil ? 172 : n === 33 ? 12 : 18) +
+    "&art.idSottoArticolo=1&art.idSottoArticolo1=10&art.progressivo=0&art.versione=" +
+    (civil ? 1 : 3)
+  );
+}
+export const serviceLabel = (s: Service, l: Lang) => s[l] || s.it;
+export const policyVersion = "2026-12-a";
