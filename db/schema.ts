@@ -89,6 +89,7 @@ export const calendarEvents = sqliteTable(
 );
 
 export const customers = sqliteTable("customers", {
+  verifiedAt: integer("verified_at"),
   id: text("id").primaryKey(),
   email: text("email").notNull().unique(),
   verifier: text("verifier").notNull(),
@@ -104,5 +105,18 @@ export const customerSessions = sqliteTable(
   (t) => [
     index("customer_expiry").on(t.expires),
     index("customer_sessions_owner").on(t.customer),
+  ],
+);
+export const customerLinks = sqliteTable(
+  "customer_links",
+  {
+    hash: text("hash").primaryKey(),
+    email: text("email").notNull(),
+    purpose: text("purpose").notNull(),
+    expires: integer("expires").notNull(),
+  },
+  (t) => [
+    index("customer_link_email").on(t.email),
+    index("customer_link_expiry").on(t.expires),
   ],
 );

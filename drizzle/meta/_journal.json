@@ -36,6 +36,13 @@
       "when": 1797458988406,
       "tag": "0004_customer_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797460331588,
+      "tag": "0005_customer_links",
+      "breakpoints": true
     }
   ]
 }

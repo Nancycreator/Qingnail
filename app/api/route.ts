@@ -324,6 +324,8 @@ export async function POST(req: Request) {
     return Response.json(
       {
         error: [
+          "link",
+          "mail",
           "code",
           "calendar",
           "password",

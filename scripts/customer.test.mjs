@@ -26,6 +26,11 @@ test("E-001: email sign-up, isolated accounts, cross-device bookings and session
     email: randomUUID() + "@example.test",
     password: randomUUID(),
   };
+  assert.equal((await request("customerSession")).mail, false);
+  assert.equal(
+    (await request("customerRecover", { email: creds.email })).error,
+    "mail",
+  );
   const signup = await request("customerRegister", creds);
   assert.equal(signup.customer?.email, creds.email, signup.error);
   assert.match(signup.header, /HttpOnly/);
@@ -124,6 +129,11 @@ test("E-002: customer login, approval, deposit, reschedule, early refund and rel
     email: randomUUID() + "@example.test",
     password: randomUUID(),
   };
+  assert.equal((await request("customerSession")).mail, false);
+  assert.equal(
+    (await request("customerRecover", { email: creds.email })).error,
+    "mail",
+  );
   const signup = await request("customerRegister", creds);
   assert.ok(signup.customer, signup.error);
   await request("customerLogout", {}, signup.cookie);

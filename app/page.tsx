@@ -65,6 +65,8 @@ import { Merchant } from "./merchant";
 type Step = 0 | 1 | 2;
 export default function Page() {
   const { lang: l, t, picker } = useLanguage();
+  const [mail, setMail] = useState(false),
+    [proof, setProof] = useState("");
   const [account, setAccount] = useState(""),
     [returnPanel, returnTo] = useState("");
   const [foreign, otherShop] = useState(false);
@@ -163,9 +165,20 @@ export default function Page() {
       admin(true);
       return;
     }
+    const token = location.hash.match(/^#account=([a-f0-9]{64})$/)?.[1];
+    if (token) {
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      setProof(token);
+      show("customer");
+    }
     api("customerSession")
-      .then(({ customer }) => {
-        if (customer) {
+      .then(({ customer, mail }) => {
+        setMail(!!mail);
+        if (customer && !token) {
           setAccount(customer.email);
           edit((prev) => ({ ...prev, email: customer.email }));
         }
@@ -952,9 +965,15 @@ export default function Page() {
       )}
       {panel === "customer" && (
         <Customer
+          mail={mail}
+          proof={proof}
+          clear={() => setProof("")}
           email={account}
           t={t}
-          close={() => show(returnPanel)}
+          close={() => {
+            setProof("");
+            show(returnPanel);
+          }}
           orders={() => {
             openOrder("");
             show("history");

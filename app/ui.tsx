@@ -34,6 +34,16 @@ import {
 } from "./model";
 export const errorText = (e: unknown, t: T) => {
   const msgs: Record<string, string> = {
+    mail: t(
+      "Email non disponibile. Riprova più tardi.",
+      "发信服务暂不可用，请稍后重试。",
+      "Email unavailable. Try again later.",
+    ),
+    link: t(
+      "Link scaduto o non valido. Richiedine un altro.",
+      "链接已过期或失效，请重新申请。",
+      "Expired or invalid link. Request a new one.",
+    ),
     calendar: t(
       "Impossibile collegare Google Calendar.",
       "暂时无法连接 Google 日历。",
@@ -126,6 +136,8 @@ export async function api(op: string, data: object = {}) {
     url?: string;
     code: string;
     orders: import("./model").Order[];
+    mail?: boolean;
+    sent?: boolean;
     customer?: { email: string } | null;
     anonymous?: boolean;
     mustChange?: boolean;
