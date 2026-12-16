@@ -1312,3 +1312,17 @@ input[type="checkbox"] {
 .login h2 {
   font-size: clamp(1.95rem, 4vw, 2.4rem);
 }
+
+.customerNav { white-space: nowrap; gap: 5px; }
+@media (min-width:866px) and (max-width:1180px) {
+  nav { gap: 14px; }
+  .actions { gap: 10px; }
+  .business { padding-inline: 9px; }
+}
+@media (max-width:1000px) {
+  .customerNav span { display:none; }
+}
+@media (max-width:390px) {
+  .actions { gap: 9px; }
+  .customerNav { display:none; }
+}

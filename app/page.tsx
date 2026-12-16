@@ -60,10 +60,15 @@ import {
 } from "./ui";
 import { seed } from "./seed";
 import { History, remember } from "./history";
+import { Customer } from "./customer";
 import { Merchant } from "./merchant";
 type Step = 0 | 1 | 2;
 export default function Page() {
   const { lang: l, t, picker } = useLanguage();
+  const [mail, setMail] = useState(false),
+    [proof, setProof] = useState("");
+  const [account, setAccount] = useState(""),
+    [returnPanel, returnTo] = useState("");
   const [foreign, otherShop] = useState(false);
   const [s, setShop] = useState<Shop>(seed),
     [loaded, setLoaded] = useState(false),
@@ -160,6 +165,25 @@ export default function Page() {
       admin(true);
       return;
     }
+    const token = location.hash.match(/^#account=([a-f0-9]{64})$/)?.[1];
+    if (token) {
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      setProof(token);
+      show("customer");
+    }
+    api("customerSession")
+      .then(({ customer, mail }) => {
+        setMail(!!mail);
+        if (customer && !token) {
+          setAccount(customer.email);
+          edit((prev) => ({ ...prev, email: customer.email }));
+        }
+      })
+      .catch(() => {});
     if (params.has("order")) {
       show("history");
       openOrder(params.get("order") || "");
@@ -235,13 +259,14 @@ export default function Page() {
         start,
         staff: slot.person.id,
         deposit,
+        accountEmail: account || null,
         accept: check,
         early,
         policy: policyVersion,
         lang: l,
         ...(s.live ? contact : {}),
       });
-      remember(result.order.id, result.code);
+      if (result.code) remember(result.order.id, result.code);
       openOrder(result.order.id);
       show("history");
       go(0);
@@ -251,7 +276,7 @@ export default function Page() {
       pick(0);
       agree(false);
       consent(false);
-      edit({ name: "", phone: "", email: "", notes: "" });
+      edit({ name: "", phone: "", email: account, notes: "" });
     } catch (e) {
       err((e as Error).message);
     } finally {
@@ -272,6 +297,14 @@ export default function Page() {
         window.prompt(t("Copia il link", "复制链接", "Copy link"), url);
     }
   }
+  function showCustomer(back = "") {
+    toggle(false);
+    returnTo(back);
+    show("customer");
+  }
+  const accountLabel = account
+    ? t("Profilo", "我的账号", "Account")
+    : t("Accedi", "登录", "Sign in");
   const header = (
     <header>
       <div className="container nav">
@@ -301,6 +334,15 @@ export default function Page() {
             >
               {about}
             </button>
+            <button className="mobileOnly" onClick={() => showCustomer()}>
+              {account
+                ? accountLabel
+                : t(
+                    "Accedi o registrati",
+                    "登录 / 注册",
+                    "Sign in or register",
+                  )}
+            </button>
             <a className="mobileOnly" href="/?merchant=1">
               {area}
             </a>
@@ -308,6 +350,16 @@ export default function Page() {
         )}
         <div className="flex actions">
           {picker}
+          {!business && (
+            <button
+              className="link flex customerNav"
+              aria-label={accountLabel}
+              onClick={() => showCustomer()}
+            >
+              <UserRound size={20} />
+              <span>{accountLabel}</span>
+            </button>
+          )}
           <a
             className="outline business"
             href={business ? shopPath(id) : "/?merchant=1"}
@@ -713,6 +765,23 @@ export default function Page() {
                   show("review");
                 }}
               >
+                {account ? (
+                  <small>
+                    {t("Account", "当前账号", "Account")} · {account}
+                  </small>
+                ) : (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => showCustomer()}
+                  >
+                    {t(
+                      "Accedi o registrati per salvare la prenotazione",
+                      "登录或注册，将预约保存到账号",
+                      "Sign in or register to save your booking",
+                    )}
+                  </button>
+                )}
                 {!s.live ? (
                   <div className="notice">
                     {demo(t)}{" "}
@@ -894,8 +963,48 @@ export default function Page() {
           </button>
         </Modal>
       )}
+      {panel === "customer" && (
+        <Customer
+          mail={mail}
+          proof={proof}
+          clear={() => setProof("")}
+          email={account}
+          t={t}
+          close={() => {
+            setProof("");
+            show(returnPanel);
+          }}
+          orders={() => {
+            openOrder("");
+            show("history");
+          }}
+          changed={(email) => {
+            setAccount(email);
+            edit((p) =>
+              email
+                ? { ...p, email }
+                : { name: "", phone: "", email: "", notes: "" },
+            );
+            if (!email) openOrder("");
+            show(returnPanel);
+            notify(
+              email
+                ? t("Accesso effettuato", "登录成功", "Signed in")
+                : t("Disconnessione effettuata", "已退出登录", "Signed out"),
+            );
+          }}
+        />
+      )}
       {panel === "history" && (
-        <History t={t} l={l} initial={order} close={close} title={my} />
+        <History
+          email={account}
+          login={() => showCustomer("history")}
+          t={t}
+          l={l}
+          initial={order}
+          close={close}
+          title={my}
+        />
       )}
       {panel === "review" && (
         <Modal

@@ -12,6 +12,7 @@ export const bookings = sqliteTable(
   {
     id: text("id").primaryKey(),
     digest: text("digest").notNull().unique(),
+    customer: text("customer"),
     shop: text("shop").notNull(),
     staff: text("staff").notNull(),
     start: integer("start").notNull(),
@@ -28,6 +29,7 @@ export const bookings = sqliteTable(
     reason: text("reason"),
   },
   (t) => [
+    index("customer_orders").on(t.customer, t.start),
     index("agenda").on(t.shop, t.start),
     index("conflicts").on(t.shop, t.staff, t.end),
   ],
@@ -84,4 +86,37 @@ export const calendarEvents = sqliteTable(
     attempts: integer("attempts").notNull().default(0),
   },
   (t) => [index("calendar_retry").on(t.shop, t.retry)],
+);
+
+export const customers = sqliteTable("customers", {
+  verifiedAt: integer("verified_at"),
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  verifier: text("verifier").notNull(),
+  created: integer("created").notNull(),
+});
+export const customerSessions = sqliteTable(
+  "customer_sessions",
+  {
+    hash: text("hash").primaryKey(),
+    customer: text("customer").notNull(),
+    expires: integer("expires").notNull(),
+  },
+  (t) => [
+    index("customer_expiry").on(t.expires),
+    index("customer_sessions_owner").on(t.customer),
+  ],
+);
+export const customerLinks = sqliteTable(
+  "customer_links",
+  {
+    hash: text("hash").primaryKey(),
+    email: text("email").notNull(),
+    purpose: text("purpose").notNull(),
+    expires: integer("expires").notNull(),
+  },
+  (t) => [
+    index("customer_link_email").on(t.email),
+    index("customer_link_expiry").on(t.expires),
+  ],
 );

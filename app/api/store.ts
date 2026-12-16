@@ -187,6 +187,7 @@ export async function occupied(
 export type Row = Omit<Order, "receipt"> & {
   receipt: string;
   digest: string;
+  customer: string | null;
   payment: string | null;
   mail: string | null;
   checkout: string | null;
@@ -194,6 +195,7 @@ export type Row = Omit<Order, "receipt"> & {
 export function view(row: Row): Order {
   const {
     digest: _,
+    customer: _customer,
     payment: __,
     mail: _mail,
     checkout: _checkout,
@@ -216,6 +218,7 @@ export async function insert(
   start: number,
   duration: number,
   code: string,
+  customer: string | null = null,
 ) {
   const id = crypto.randomUUID(),
     mode = shop.live ? "stripe" : "demo",
@@ -228,8 +231,8 @@ export async function insert(
   requireThat(expires > now, "conflict");
   // SQLite serializes this entire check-and-insert, including overlapping services.
   const inserted = await sql(
-    `INSERT INTO bookings(id,digest,shop,staff,start,end,created,expires,mode,status,receipt,changed,mail)
- SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE shop=? AND mode=? AND staff=? AND start<? AND end>? AND ${blocking})
+    `INSERT INTO bookings(id,digest,shop,staff,start,end,created,expires,mode,status,receipt,changed,mail,customer)
+ SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE shop=? AND mode=? AND staff=? AND start<? AND end>? AND ${blocking})
  AND COALESCE((SELECT revision FROM shops WHERE id=?),0)=?`,
     id,
     await digest(code),
@@ -244,6 +247,7 @@ export async function insert(
     JSON.stringify(receipt),
     now,
     shop.live ? status : null,
+    customer,
     shop.id,
     mode,
     staff,
