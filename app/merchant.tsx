@@ -21,6 +21,11 @@ import {
   lc,
 } from "./model";
 import { api, errorText, Modal, Loading, demo, Price } from "./ui";
+import {
+  CalendarSettings,
+  Reschedule,
+  type CalendarInfo,
+} from "./calendar-settings";
 import { MerchantLogin } from "./merchant-login";
 import { status } from "./history";
 import { blank, scan, parseMenu } from "./ocr";
@@ -619,6 +624,8 @@ function TeamMember({
 }
 type Account = {
   shop: Shop | null;
+  calendar: CalendarInfo;
+  revoke?: string;
   orders: Order[];
   user: string;
 
@@ -630,6 +637,7 @@ export function Merchant({ l, t }: Props) {
   const [account, set] = useState<Account>(),
     [s, draft] = useState<Shop | null>(null),
     [tab, show] = useState(0),
+    [notice, feedback] = useState(""),
     [security, settings] = useState(false),
     [changed, updated] = useState(false),
     [pending, wait] = useState(false),
@@ -653,6 +661,16 @@ export function Merchant({ l, t }: Props) {
     success(false);
     try {
       const a = await api(op, body);
+      if (op === "calendarConnect" && a.url) {
+        location.assign(a.url);
+        return;
+      }
+      if (op === "manage" && "action" in body && body.action === "reschedule") {
+        date("");
+        feedback("moved");
+      }
+      if (op.startsWith("calendar"))
+        feedback(op === "calendarRetry" ? "retry" : "");
       if (op === "logout") {
         location.replace("/?merchant=1");
         return;
@@ -675,8 +693,20 @@ export function Merchant({ l, t }: Props) {
     }
   }
   useEffect(() => {
+    const result = new URLSearchParams(location.search).get("calendar");
+    if (result) {
+      show(3);
+      feedback(result);
+      history.replaceState(null, "", "/?merchant=1");
+    }
     call("account");
   }, []);
+  useEffect(() => {
+    if (account?.user && tab === 3 && ["error", "connected"].includes(notice))
+      document
+        .getElementById("google-calendar")
+        ?.scrollIntoView({ block: "center" });
+  }, [account?.user, tab, notice]);
   useEffect(() => {
     if (
       !account?.user ||
@@ -694,7 +724,11 @@ export function Merchant({ l, t }: Props) {
       try {
         const result = await api("reload");
         if (active && result.shop?.id === s.id)
-          set((prev) => (prev ? { ...prev, orders: result.orders } : prev));
+          set((prev) =>
+            prev
+              ? { ...prev, calendar: result.calendar, orders: result.orders }
+              : prev,
+          );
       } catch {
         /* The manual refresh button surfaces connection errors. */
       }
@@ -795,6 +829,8 @@ export function Merchant({ l, t }: Props) {
       buttons.approve = t("Approva", "同意申请", "Approve");
       buttons.reject = t("Rifiuta", "拒绝申请", "Decline");
     }
+    if (o.status === "confirmed" && o.start > Date.now())
+      buttons.reschedule = t("Sposta", "改期", "Reschedule");
     if (o.status === "confirmed" && o.start <= Date.now()) {
       buttons.completed = t("Completata", "已到店完成", "Completed");
       buttons.review = t("Assenza", "未到店", "No-show");
@@ -816,6 +852,8 @@ export function Merchant({ l, t }: Props) {
         key={action}
         disabled={pending}
         onClick={() => {
+          feedback("");
+          err("");
           setAmount(o.receipt.total);
           act({ o, verb, action });
         }}
@@ -899,6 +937,33 @@ export function Merchant({ l, t }: Props) {
         {tab === 0 && (
           <>
             {!s.live && <div className="notice">{demo(t)}</div>}
+            {notice === "moved" && (
+              <div className="notice" role="status">
+                {t(
+                  "Appuntamento spostato. Caparra invariata.",
+                  "改期成功，原定金已保留。",
+                  "Appointment rescheduled. Deposit retained for the new time.",
+                )}
+              </div>
+            )}
+            {(account.calendar.status === "reconnect" ||
+              (account.calendar.status === "connected" &&
+                account.calendar.pending > 0)) && (
+              <button
+                className="link"
+                onClick={() => {
+                  feedback("connected");
+                  show(3);
+                }}
+              >
+                Google Calendar ·{" "}
+                {account.calendar.status === "reconnect"
+                  ? t("Ricollega", "请重新授权", "Reconnect")
+                  : t("Da sincronizzare", "待同步", "Pending sync") +
+                    " " +
+                    account.calendar.pending}
+              </button>
+            )}
             <div className="fields">
               <input
                 type="date"
@@ -1120,6 +1185,15 @@ export function Merchant({ l, t }: Props) {
                 onChange={(e) => patch({ privacy: e.target.value })}
               />
             </label>
+            <CalendarSettings
+              info={account.calendar}
+              dirty={dirty}
+              t={t}
+              pending={pending}
+              call={call}
+              notice={notice}
+              manual={account.revoke === "manual"}
+            />
             <h3>{t("Apertura", "营业时间", "Opening hours")} · Europe/Rome</h3>
             <p className="small">
               {t(
@@ -1313,7 +1387,15 @@ export function Merchant({ l, t }: Props) {
             {dateText(job.o.start, l)} · {job.o.receipt.name} ·{" "}
             {money(job.o.receipt.deposit, l)}
           </p>
-          {job.action === "approve" ? (
+          {job.action === "reschedule" ? (
+            <Reschedule
+              o={job.o}
+              l={l}
+              t={t}
+              pending={pending}
+              submit={(data) => call("manage", data)}
+            />
+          ) : job.action === "approve" ? (
             <p>
               {t(
                 "Il cliente avrà fino a 2 ore per pagare. La prenotazione sarà confermata solo dopo il pagamento.",
@@ -1379,22 +1461,24 @@ export function Merchant({ l, t }: Props) {
             </p>
           )}
           {alert}
-          <button
-            disabled={
-              pending ||
-              (job.action === "completed" && amount < job.o.receipt.total)
-            }
-            className="primary"
-            onClick={() =>
-              call("manage", {
-                id: job.o.id,
-                action: job.action,
-                finalTotal: job.action === "completed" ? amount : undefined,
-              })
-            }
-          >
-            {job.verb}
-          </button>
+          {job.action !== "reschedule" && (
+            <button
+              disabled={
+                pending ||
+                (job.action === "completed" && amount < job.o.receipt.total)
+              }
+              className="primary"
+              onClick={() =>
+                call("manage", {
+                  id: job.o.id,
+                  action: job.action,
+                  finalTotal: job.action === "completed" ? amount : undefined,
+                })
+              }
+            >
+              {job.verb}
+            </button>
+          )}
         </Modal>
       )}
     </main>

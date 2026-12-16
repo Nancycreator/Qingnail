@@ -29,6 +29,7 @@ test("C-002: merchant OAuth → paid event → move in place → cancel, retries
     subject = randomUUID(),
     revocations = 0,
     challenge = "";
+  const emails = [];
   const mf = new Miniflare({
     modules: [
       "dist/server/index.js",
@@ -54,8 +55,10 @@ test("C-002: merchant OAuth → paid event → move in place → cancel, retries
     },
     async outboundService(req) {
       const u = new URL(req.url);
-      if (u.hostname === "api.resend.com")
+      if (u.hostname === "api.resend.com") {
+        emails.push(await req.json());
         return Response.json({ id: randomUUID() });
+      }
       if (u.hostname === "api.stripe.com")
         return Response.json({
           url: "https://checkout.stripe.com/c/pay/mock",
@@ -192,6 +195,9 @@ test("C-002: merchant OAuth → paid event → move in place → cancel, retries
       ).headers.get("location");
     const info = async () => (await api("account")).calendar;
     assert.equal((await api("calendarConnect", {}, "")).error, "auth");
+    const expired = await begin();
+    await run("UPDATE calendar_links SET expires=0 WHERE shop=?", shop.id);
+    assert.match(await callback(expired), /calendar=error/);
     const url = await begin();
     assert.match(await callback(url, other), /calendar=error/);
     assert.match(await callback(url), /calendar=connected/);
@@ -216,7 +222,7 @@ test("C-002: merchant OAuth → paid event → move in place → cancel, retries
         name: "Guest",
         phone: "3900000011",
         email: "customer@example.test",
-        notes: "Blue",
+        notes: "Blue · 3900000011 · customer@example.test",
         date,
         staff: slot.person.id,
         start: slot.ms + offset,
@@ -269,9 +275,22 @@ test("C-002: merchant OAuth → paid event → move in place → cancel, retries
     assert.equal((await pay(id)).status, 200);
     await pay(id);
     assert.deepEqual(writes, ["create"]);
+    const confirmations = emails.slice(-2);
+    assert.ok(confirmations[0].attachments[0].filename.endsWith(".ics"));
+    assert.equal(confirmations[1].attachments, undefined);
+    assert.ok(!confirmations[1].html.includes("calendar.google.com"));
+    const options = await api("moveOptions", { id, date });
+    assert.ok(options.times.some((t) => t.ms === move.start));
+    assert.ok(
+      !options.times.some((t) => t.ms === start || t.ms === hold.order.start),
+    );
     const [event] = events.values();
     assert.equal(Date.parse(event.start.dateTime), start);
     assert.equal(event.start.timeZone, "Europe/Rome");
+    assert.equal(event.visibility, "private");
+    assert.equal(Date.parse(event.end.dateTime), first.order.end);
+    assert.match(event.description, /Caparra versata/);
+    assert.ok(event.description.includes("order=" + id));
     assert.match(event.description, /Blue/);
     for (const forbidden of [first.code, "3900000011", "customer@example.test"])
       assert.ok(!JSON.stringify(event).includes(forbidden));
@@ -326,6 +345,47 @@ test("C-002: merchant OAuth → paid event → move in place → cancel, retries
     await api("calendarDisconnect");
     assert.equal((await info()).status, "disconnected");
     assert.equal(revocations, 1);
+    // Disconnect pauses all writes. A later authorized reconnect backfills future paid visits.
+    const extra = await book(120 * MIN);
+    assert.equal((await pay(extra.order.id)).status, 200);
+    assert.equal(events.size, 0);
+    assert.match(await callback(await begin()), /calendar=connected/);
+    assert.equal(events.size, 1);
+    const [extraEvent] = events.values();
+    // Never delete a foreign event, even if its ID matches. Once the marker
+    // is restored, the authenticated retry job can finish the pending cancellation.
+    const marker = extraEvent.extendedProperties.private;
+    extraEvent.extendedProperties.private = { qingBooking: randomUUID() };
+    assert.equal(
+      (await api("withdraw", { code: extra.code })).order.status,
+      "refunded",
+    );
+    assert.equal(events.size, 1);
+    assert.equal((await info()).pending, 1);
+    extraEvent.extendedProperties.private = marker;
+    await run("UPDATE calendar_events SET retry=0");
+    await mf.dispatchFetch(origin + "/api/jobs", {
+      method: "POST",
+      headers: { authorization: "Bearer " + job },
+    });
+    assert.equal(events.size, 0);
+    assert.equal((await info()).pending, 0);
+    // A connected shop in trial mode still never sends demo bookings to Google.
+    const before = writes.length;
+    shop.live = false;
+    await run(
+      "UPDATE shops SET profile=? WHERE id=?",
+      JSON.stringify(shop),
+      shop.id,
+    );
+    const demo = await book(0);
+    assert.equal(
+      (await api("pay", { code: demo.code })).order.status,
+      "confirmed",
+    );
+    await api("calendarRetry");
+    assert.equal(writes.length, before);
+    assert.equal(events.size, 0);
     assert.deepEqual(unexpected, []);
   } finally {
     await mf.dispose();

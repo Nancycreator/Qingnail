@@ -94,7 +94,7 @@ async function initialize() {
     ),
   ]);
 }
-async function cookieHash(req: Request) {
+export async function cookieHash(req: Request) {
   const value = (req.headers.get("cookie") || "")
     .split(";")
     .map((x) => x.trim())
