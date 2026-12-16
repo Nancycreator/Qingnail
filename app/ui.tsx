@@ -34,6 +34,11 @@ import {
 } from "./model";
 export const errorText = (e: unknown, t: T) => {
   const msgs: Record<string, string> = {
+    calendar: t(
+      "Impossibile collegare Google Calendar.",
+      "暂时无法连接 Google 日历。",
+      "Unable to connect Google Calendar.",
+    ),
     code: t("Codice non valido.", "查询码无效。", "Invalid code."),
     credentials: t(
       "Email o password non valida.",
@@ -112,6 +117,9 @@ export async function api(op: string, data: object = {}) {
     error?: string;
     shop: Shop;
     now: number;
+    calendar: import("./calendar-settings").CalendarInfo;
+    revoke?: string;
+    times: { ms: number; label: string }[];
     busy: import("./model").Busy[];
     rev: number;
     order: import("./model").Order;

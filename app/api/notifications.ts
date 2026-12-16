@@ -111,6 +111,20 @@ async function send(row: Row, owner: boolean) {
       const details = new URL(shopPath(row.shop), site);
       if (owner) details.searchParams.set("merchant", "1");
       details.searchParams.set("order", row.id);
+      // Connected owners already have a managed event. A second manual import
+      // would create a copy we could not update when the visit moves.
+      if (
+        owner &&
+        (await sql(
+          "SELECT shop FROM calendar_links WHERE shop=? AND status='connected'",
+          row.shop,
+        ).first())
+      ) {
+        body =
+          "<p>Sincronizzazione Google Calendar attiva. Controlla lo stato nell’area business.</p>" +
+          button("Prenotazione", details.href);
+        break;
+      }
       const event = calendar(
         order,
         details.href,

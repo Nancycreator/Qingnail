@@ -1,3 +1,4 @@
+import { syncCalendar } from "./google/sync";
 import { mailReady, publicOrigin, dispatch } from "./notifications";
 import { env } from "cloudflare:workers";
 import { sql, requireThat, type Row } from "./store";
@@ -202,7 +203,11 @@ async function webhook(req: Request) {
     "SELECT * FROM bookings WHERE id=?",
     row.id,
   ).first<Row>();
-  if (updated?.status === "confirmed") await dispatch(updated);
+  if (updated?.status === "confirmed")
+    await Promise.all([
+      dispatch(updated),
+      syncCalendar({ shop, booking: updated.id }),
+    ]);
   if (updated?.status === "refunding") await refund(updated);
 }
 export async function stripeEvent(req: Request) {

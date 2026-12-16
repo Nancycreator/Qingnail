@@ -74,7 +74,12 @@ for (const approval of [true, false]) {
     const env = { ...process.env, QING_TEST_PORT: String(port) };
     if (approval) {
       run(
-        ["--test", "scripts/b002.test.mjs", "scripts/payment-mock.test.mjs"],
+        [
+          "--test",
+          "scripts/b002.test.mjs",
+          "scripts/payment-mock.test.mjs",
+          "scripts/google-calendar.test.mjs",
+        ],
         {
           ...env,
           QING_TEST_STATE: state,

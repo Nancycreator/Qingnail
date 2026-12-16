@@ -165,13 +165,19 @@ export function display(s: Shop) {
 }
 export const blocking =
   "(status IN ('confirmed','completed') OR (status IN ('pending','awaiting_approval','awaiting_payment') AND expires>?))";
-export async function occupied(shop: Shop, d: string) {
+export async function occupied(
+  shop: Shop,
+  d: string,
+  exclude = "",
+  mode = shop.live ? "stripe" : "demo",
+) {
   const a = atRome(d, 0);
   const r = await sql(
-    "SELECT staff,start,end FROM bookings WHERE shop=? AND mode=? AND start>=? AND start<? AND " +
+    "SELECT staff,start,end FROM bookings WHERE shop=? AND mode=? AND id<>? AND start>=? AND start<? AND " +
       blocking,
     shop.id,
-    shop.live ? "stripe" : "demo",
+    mode,
+    exclude,
     a,
     atRome(plusDay(d, 1), 0),
     Date.now(),

@@ -1,3 +1,6 @@
+import { begin, disconnect } from "./google/oauth";
+import { calendarInfo, syncCalendar } from "./google/sync";
+import { moveOptions, reschedule } from "./reschedule";
 import { merchantAuth } from "./merchant-auth";
 import {
   profile,
@@ -134,7 +137,12 @@ async function handle(req: Request, headers: Headers) {
       row.id,
     ).run();
     requireThat(result.meta.changes, "state");
-    if (status === "refunding") await refund(row).catch(() => {});
+    await Promise.all([
+      status === "refunding" ? refund(row).catch(() => {}) : undefined,
+      row.mode === "stripe"
+        ? syncCalendar({ shop: row.shop, booking: row.id, manual: true })
+        : undefined,
+    ]);
     return {
       order: view(
         (await sql("SELECT * FROM bookings WHERE id=?", row.id).first<Row>())!,
@@ -152,6 +160,10 @@ async function handle(req: Request, headers: Headers) {
       "reload",
       "save",
       "manage",
+      "moveOptions",
+      "calendarConnect",
+      "calendarDisconnect",
+      "calendarRetry",
     ].includes(op),
   );
   const auth = await merchantAuth(req, b, headers);
@@ -159,6 +171,10 @@ async function handle(req: Request, headers: Headers) {
   const uid = auth.owner;
   let s = await managed(uid);
   requireThat(s, "auth");
+  if (op === "calendarConnect") return begin(req, s.id);
+  const revoke =
+    op === "calendarDisconnect" ? await disconnect(s.id) : undefined;
+  if (op === "calendarRetry") await syncCalendar({ shop: s.id, manual: true });
   if (op === "save") {
     requireThat(s && s.revision === b.data?.revision, "conflict");
     const clean = schema.parse({
@@ -192,7 +208,7 @@ async function handle(req: Request, headers: Headers) {
     requireThat(saved.meta.changes, "conflict");
     s = updated;
   }
-  if (op === "manage") {
+  if (op === "manage" || op === "moveOptions") {
     requireThat(s, "auth");
     const row = await sql(
       "SELECT * FROM bookings WHERE shop=? AND id=?",
@@ -202,7 +218,16 @@ async function handle(req: Request, headers: Headers) {
     requireThat(row, "missing");
     const now = Date.now(),
       action = b.action;
-    if (action === "approve" || action === "reject") {
+    if (op === "moveOptions") {
+      const times = await moveOptions(s, row, b.date);
+      return {
+        rev: s.revision,
+        times: times.map(({ ms, label }) => ({ ms, label })),
+      };
+    }
+    if (action === "reschedule") {
+      await reschedule(s, row, b);
+    } else if (action === "approve" || action === "reject") {
       await decide(row, action);
     } else {
       const allowed: Record<string, string[]> = {
@@ -246,7 +271,12 @@ async function handle(req: Request, headers: Headers) {
         row.status,
       ).run();
       requireThat(change.meta.changes, "state");
-      if (action === "refunding") await refund(row).catch(() => {});
+      await Promise.all([
+        action === "refunding" ? refund(row).catch(() => {}) : undefined,
+        row.mode === "stripe" && ["refunding", "review"].includes(action)
+          ? syncCalendar({ shop: s.id, booking: row.id, manual: true })
+          : undefined,
+      ]);
     }
   }
   const rows = s
@@ -258,6 +288,8 @@ async function handle(req: Request, headers: Headers) {
     : null;
   return {
     shop: s,
+    calendar: await calendarInfo(s.id),
+    revoke,
     orders: rows?.results.map(view) ?? [],
     user: auth.email,
     ready: s ? ready(s.id) : false,
@@ -275,6 +307,7 @@ export async function POST(req: Request) {
       {
         error: [
           "code",
+          "calendar",
           "password",
           "different",
           "used",

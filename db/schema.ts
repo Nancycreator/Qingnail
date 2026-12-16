@@ -58,3 +58,30 @@ export const sessions = sqliteTable(
     index("merchant_owner").on(t.owner),
   ],
 );
+
+// Server-only Google grants. The transient handshake is bound to the initiating
+// merchant session. An account fingerprint prevents reconnecting to a wrong calendar.
+export const calendarLinks = sqliteTable("calendar_links", {
+  shop: text("shop").primaryKey(),
+  calendar: text("calendar").notNull().default("primary"),
+  subject: text("subject"),
+  token: text("token"),
+  status: text("status").notNull().default("disconnected"),
+  state: text("state"),
+  session: text("session"),
+  expires: integer("expires"),
+});
+export const calendarEvents = sqliteTable(
+  "calendar_events",
+  {
+    booking: text("booking").primaryKey(),
+    shop: text("shop").notNull(),
+    event: text("event").notNull().unique(),
+    syncedStart: integer("synced_start"),
+    syncedEnd: integer("synced_end"),
+    lease: integer("lease").notNull().default(0),
+    retry: integer("retry").notNull().default(0),
+    attempts: integer("attempts").notNull().default(0),
+  },
+  (t) => [index("calendar_retry").on(t.shop, t.retry)],
+);
