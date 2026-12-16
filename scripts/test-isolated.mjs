@@ -36,7 +36,7 @@ try {
     });
   });
   const env = { ...process.env, QING_TEST_PORT: String(port) };
-  run(["--test", "scripts/b001.test.mjs"], env);
+  run(["--test", "scripts/b001.test.mjs", "scripts/b004.test.mjs"], env);
   run(["scripts/booking-test.mjs"], env);
 } finally {
   if (server && server.exitCode === null && server.signalCode === null) {

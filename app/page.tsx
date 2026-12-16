@@ -14,26 +14,21 @@ import {
   Share2,
   Heart,
   ShieldCheck,
-  CheckCircle2,
   X,
-  Phone,
-  Trash2,
-  ArrowUpRight,
-  ShoppingBag,
   Menu,
   CalendarCheck2,
 } from "lucide-react";
 import {
   type Shop,
-  type Order,
   type Service,
   type Busy,
-  MIN,
   DAY,
   ymd,
   dateText,
   lc,
   plusDay,
+  firstScheduledDay,
+  priceLabel,
   atRome,
   cats,
   money,
@@ -83,8 +78,7 @@ export default function Page() {
     [cat, category] = useState(0),
     [q, query] = useState(""),
     [finding, search] = useState(false),
-    [selected, select] = useState<string[]>([]),
-    [enquire, ask] = useState<Service>();
+    [selected, select] = useState<string[]>([]);
   const [who, prefer] = useState(""),
     [date, day] = useState(""),
     [week, from] = useState(0),
@@ -146,11 +140,6 @@ export default function Page() {
     area = t("Area business", "商家中心", "Business"),
     summary = t("La tua prenotazione", "预约详情", "Your booking");
   const toggleItem = (x: Service) => {
-    if (x.quote) {
-      ask(x);
-      show("quote");
-      return;
-    }
     select(
       selected.includes(x.id)
         ? selected.filter((v) => v !== x.id)
@@ -224,8 +213,7 @@ export default function Page() {
     slotsFor(s, items, d, person, [], now).length > 0;
   function startTimes() {
     if (!date || !scheduled(date)) {
-      let d = today;
-      for (let i = 0; i < 60 && !scheduled(d); i++) d = plusDay(d, 1);
+      const d = firstScheduledDay(today, 60, scheduled);
       chooseDay(d);
       from(
         Math.floor(Math.round((Date.parse(d) - Date.parse(today)) / DAY) / 7) *
@@ -391,7 +379,7 @@ export default function Page() {
       {items.map((x) => (
         <div key={x.id} className="between mini">
           <span>{serviceLabel(x, l)}</span>
-          <b>{money(x.price, l)}</b>
+          <b>{priceLabel(x.price, !!x.quote, l)}</b>
           {!step && panel !== "review" && (
             <button
               className="bare muted"
@@ -421,7 +409,7 @@ export default function Page() {
           </span>
         </div>
       )}
-      <Bill total={total} l={l} t={t} />
+      <Bill items={items} total={total} l={l} t={t} />
     </>
   );
   const fail = error && (
@@ -435,9 +423,9 @@ export default function Page() {
   const btnFav = t("Preferiti", "收藏", "Favourite");
   const setWeek = (n: number, person = who) => {
     from(n);
-    let d = plusDay(today, n);
-    for (let i = 0; i < 6 && n + i < 60 && !scheduled(d, person); i++)
-      d = plusDay(d, 1);
+    const d = firstScheduledDay(plusDay(today, n), Math.min(6, 60 - n), (day) =>
+      scheduled(day, person),
+    );
     if (d !== date) chooseDay(d);
   };
   return (
@@ -559,6 +547,15 @@ export default function Page() {
                   )}
                 </div>
 
+                {filtered.some((x) => x.quote) && (
+                  <p className="priceNote">
+                    {t(
+                      "Per i prezzi variabili prenoti al minimo indicato. Concordi il prezzo finale di persona in salone prima del servizio.",
+                      "起价和区间价项目可按最低价直接预约。请到店与商家当面确认价格后再接受服务。",
+                      "For variable prices, book at the minimum shown. Agree on the final price in person at the salon before the service starts.",
+                    )}
+                  </p>
+                )}
                 {filtered.map((x) => {
                   const on = selected.includes(x.id);
                   return (
@@ -581,19 +578,15 @@ export default function Page() {
                         </span>
                       </span>
                       <span className="price">
-                        <Price s={x} l={l} t={t} />
+                        <Price s={x} l={l} />
                         {x.quote && (
-                          <small>{t("Preventivo", "询价", "Enquire")}</small>
+                          <small>
+                            {t("In salone", "到店面议", "In person")}
+                          </small>
                         )}
                       </span>
                       <span className="round plus">
-                        {x.quote ? (
-                          <ChevronRight size={20} />
-                        ) : on ? (
-                          <Check />
-                        ) : (
-                          <Plus />
-                        )}
+                        {on ? <Check /> : <Plus />}
                       </span>
                     </button>
                   );
@@ -607,15 +600,16 @@ export default function Page() {
                     )}
                   </p>
                 )}
-                {cat === 0 && id === "qing-nail" && (
-                  <p className="small">
-                    {t(
-                      "Decorazioni da €1. Smalto dopo rimozione e manicure +€2. Gli extra si concordano a parte.",
-                      "装饰 €1 起，卸甲油胶加手部护理后涂普通甲油另加 €2。额外服务需另行确认。",
-                      "Nail art from €1. Polish after gel polish removal with manicure +€2. Extras agreed separately.",
-                    )}
-                  </p>
-                )}
+                {filtered.some((x) => ["s0", "s4"].includes(x.id)) &&
+                  id === "qing-nail" && (
+                    <p className="small">
+                      {t(
+                        "Decorazioni da €1. Smalto dopo rimozione e manicure +€2. Gli extra si concordano in salone.",
+                        "装饰 €1 起，卸甲油胶加手部护理后涂普通甲油另加 €2。额外服务到店当面确认。",
+                        "Nail art from €1. Polish after gel polish removal with manicure +€2. Agree on extras in person.",
+                      )}
+                    </p>
+                  )}
               </>
             )}
             {step === 1 && (
@@ -777,10 +771,19 @@ export default function Page() {
                   />
                 </label>
                 <div className="small">
+                  {!s.live && (
+                    <p>
+                      {t(
+                        "Nella prova le note non vengono salvate.",
+                        "试约备注仅供预览，不会保存。",
+                        "Trial notes are previewed only and are not saved.",
+                      )}
+                    </p>
+                  )}
                   {t(
-                    "Gli extra si pagano solo dopo aver concordato il prezzo. Non inserire dati sanitari.",
-                    "额外服务另行报价，征得同意后收费。请勿填写健康信息。",
-                    "Extras are quoted separately and charged with your consent. Avoid health information.",
+                    "Concorda gli extra di persona in salone prima del servizio. Non inserire dati sanitari.",
+                    "额外服务到店当面确认后收费。请勿填写健康信息。",
+                    "Agree on any extras in person before the service. Avoid health information.",
                   )}
                 </div>
                 {s.live && (
@@ -853,7 +856,12 @@ export default function Page() {
       {!!items.length && (
         <div className="dock">
           <button className="bare" onClick={() => show("bag")}>
-            {items.length} · {money(total, l)}
+            {items.length} ·{" "}
+            {priceLabel(
+              total,
+              items.some((x) => !!x.quote),
+              l,
+            )}
             <small>{durationText(items)}</small>
           </button>
           {nextButton}
@@ -892,27 +900,6 @@ export default function Page() {
       )}
       {panel === "history" && (
         <History t={t} l={l} initial={order} close={close} title={my} />
-      )}
-      {panel === "quote" && enquire && (
-        <Modal title={serviceLabel(enquire, l)} close={close}>
-          <h3>
-            <Price s={enquire} l={l} t={t} />
-          </h3>
-          <p>
-            {t(
-              "Chiedi al salone il prezzo esatto prima di prenotare.",
-              "该项目价格需店铺确认后再预约。",
-              "Contact the salon to agree on the exact price before booking.",
-            )}
-          </p>
-          {s.phone && (
-            <a className="primary flex" href={"tel:" + s.phone}>
-              <Phone />
-              {s.phone}
-            </a>
-          )}
-          {s.email && <a href={"mailto:" + s.email}>{s.email}</a>}
-        </Modal>
       )}
       {panel === "review" && (
         <Modal

@@ -4,7 +4,8 @@ import {
   type T,
   type Lang,
   type Order,
-  money,
+  priceLabel,
+  cancellationWindow,
   DAY,
   dateText,
   serviceLabel,
@@ -139,8 +140,13 @@ export function History({
           <span>
             {dateText(current.start, l)} · {r.address}
           </span>
-          <span>{r.items.map((x) => serviceLabel(x, l)).join(" + ")}</span>
-          <Bill total={r.total} t={t} l={l} />
+          {r.items.map((x) => (
+            <div className="between mini" key={x.id}>
+              <span>{serviceLabel(x, l)}</span>
+              <b>{priceLabel(x.price, !!x.quote, l)}</b>
+            </div>
+          ))}
+          <Bill items={r.items} total={r.total} t={t} l={l} />
           {current.status === "confirmed" && (
             <Deadline start={current.start} t={t} l={l} />
           )}
@@ -182,7 +188,8 @@ export function History({
                 {r.name} · {r.email} · {current.id.slice(0, 8)}
               </span>
               <p>
-                {action === "cancel" && current.start - now < DAY
+                {action === "cancel" &&
+                cancellationWindow(current.start, now) !== "open"
                   ? t(
                       "Meno di 24 ore. La caparra potrebbe essere trattenuta.",
                       "距预约不足 24 小时，定金可能不予退还。",

@@ -25,6 +25,41 @@ export type Service = {
   quote: string;
   note: string;
 };
+// A nonempty quote marks a variable service. The numeric price in cents is
+// the bookable minimum. Never compute the deposit from a free-text label.
+export function bookingService(shop: string, item: Service): Service {
+  // The original menu added an unconfirmed €3 to a €25 base. Limit the
+  // correction to the exact legacy row and leave merchant edits intact.
+  if (
+    shop === "qing-nail" &&
+    item.id === "s10" &&
+    item.price === 2800 &&
+    item.quote === "€25 + 3?"
+  )
+    return { ...item, price: 2500, quote: "da €25" };
+  return item;
+}
+
+export function priceLabel(cents: number, variable: boolean, l: Lang) {
+  const amount = money(cents, l);
+  if (!variable) return amount;
+  return translate(l)("da " + amount, amount + " 起", "from " + amount);
+}
+
+export function rangeLimit(item: Service) {
+  const range = item.quote.match(/^€?([0-9.,]+)\s*[-–]\s*€?([0-9.,]+)$/);
+  if (!range) return;
+  const cents = (value: string) =>
+    Math.round(Number(value.replace(",", ".")) * 100);
+  const max = cents(range[2]);
+  if (cents(range[1]) === item.price && Number.isFinite(max)) return max;
+}
+
+export function validRange(item: Service) {
+  const max = rangeLimit(item);
+  return max === undefined || max > item.price;
+}
+
 export type Shift = { open: number; close: number };
 export type Staff = {
   // 0 is Sunday. Minutes are wall-clock times in Europe/Rome.
@@ -80,6 +115,10 @@ export type Order = Busy & {
 export const DAY = 86400000,
   MIN = 60000,
   zone = "Europe/Rome";
+export function cancellationWindow(start: number, now: number) {
+  if (start <= now) return "past";
+  return start - now >= DAY ? "open" : "late";
+}
 export const lc = (l: Lang) => ({ it: "it-IT", en: "en-GB", zh: "zh-CN" })[l];
 const romeDay = new Intl.DateTimeFormat("sv-SE", {
   timeZone: zone,
@@ -101,6 +140,17 @@ export const clock = (m: number) =>
 export const midnight = (d: string) => Date.parse(d + "T00:00:00Z");
 export const plusDay = (d: string, n: number) =>
   new Date(midnight(d) + n * DAY).toISOString().slice(0, 10);
+export function firstScheduledDay(
+  start: string,
+  lastOffset: number,
+  available: (day: string) => boolean,
+) {
+  for (let offset = 0; offset <= lastOffset; offset++) {
+    const day = plusDay(start, offset);
+    if (available(day)) return day;
+  }
+  return start;
+}
 export const weekday = (d: string) => new Date(midnight(d)).getUTCDay();
 const romeHour = new Intl.DateTimeFormat("en-GB", {
   timeZone: zone,

@@ -23,6 +23,9 @@ import {
   translate,
   lc,
   money,
+  priceLabel,
+  cancellationWindow,
+  rangeLimit,
   serviceLabel,
   zone,
   dateText,
@@ -416,23 +419,34 @@ export function Policy({ t }: { t: T }) {
     </section>
   );
 }
-export function Price({ s, l, t }: { s: Service; l: Lang; t: T }) {
-  if (!s.quote) return <>{money(s.price, l)}</>;
-  return (
+export function Price({ s, l }: { s: Service; l: Lang }) {
+  const max = rangeLimit(s);
+  return max ? (
     <>
-      {s.quote.includes("?")
-        ? t("Su richiesta", "询价", "Enquire")
-        : s.quote.replace(/^da /, t("da ", "起价 ", "from "))}
+      {money(s.price, l)}–{money(max, l)}
     </>
+  ) : (
+    <>{priceLabel(s.price, !!s.quote, l)}</>
   );
 }
-export function Bill({ total, l, t }: { total: number; l: Lang; t: T }) {
+export function Bill({
+  total,
+  items,
+  l,
+  t,
+}: {
+  total: number;
+  items: Service[];
+  l: Lang;
+  t: T;
+}) {
   const deposit = Math.round(total / 4);
+  const variable = items.some((x) => !!x.quote);
   return (
     <div className="bill">
       <div className="between">
         <strong>{t("Totale", "合计", "Total")}</strong>
-        <strong>{money(total, l)}</strong>
+        <strong>{priceLabel(total, variable, l)}</strong>
       </div>
       <div className="between accent">
         <span>{t("Caparra oggi", "今日定金", "Deposit today")} · 25%</span>
@@ -440,12 +454,43 @@ export function Bill({ total, l, t }: { total: number; l: Lang; t: T }) {
       </div>
       <div className="between muted">
         <span>{t("Da pagare in salone", "到店支付", "Due at salon")}</span>
-        {money(total - deposit, l)}
+        {priceLabel(total - deposit, variable, l)}
       </div>
+      {variable && (
+        <p className="priceNote">
+          {t(
+            "Prenoti al prezzo minimo, su cui si calcola la caparra. Prima del servizio concordi di persona in salone il prezzo finale e gli eventuali extra.",
+            "定金按最低价计算。请在到店后、服务开始前与商家当面确认最终价格和加项费用。",
+            "Your booking and deposit are based on the minimum price. Agree on the final price and any extras in person at the salon before the service starts.",
+          )}
+        </p>
+      )}
     </div>
   );
 }
 export function Deadline({ start, l, t }: { start: number; l: Lang; t: T }) {
+  const [now, setNow] = useState(() => Date.now());
+  const period = cancellationWindow(start, now);
+  useEffect(() => {
+    if (period === "past") return;
+    const until = period === "open" ? start - DAY + 1 : start;
+    const timer = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(DAY, Math.max(0, until - Date.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [start, period, now]);
+  if (period === "past") return null;
+  if (period === "late")
+    return (
+      <p className="notice" role="status">
+        {t(
+          "Mancano meno di 24 ore. Il termine per la cancellazione gratuita è già passato.",
+          "距预约不足 24 小时，已过免费取消截止时间。",
+          "Less than 24 hours remain. The free cancellation deadline has passed.",
+        )}
+      </p>
+    );
   return (
     <div className="small">
       {t(

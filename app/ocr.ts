@@ -1,3 +1,4 @@
+import { parsePriceLine } from "./menu-price";
 import type { Service } from "./model";
 import { baseServices } from "./seed";
 interface OCRWorker {
@@ -141,25 +142,9 @@ export const blank = (cat = 0): Service => ({
 export function parseMenu(text: string) {
   const rows: Service[] = [];
   for (const raw of text.split("\n")) {
-    const line = raw
-      .trim()
-      .replace(/\b[eE]\s?(\d+[,.]\d{2})\s*$/, "€$1")
-      .replace(/([0-9])[:;](\d{2})\s*$/, "$1.$2")
-      .replace(/\s+/gu, " ")
-      .replace(/([0-9])\s*([.,])\s*(\d{2})\b/g, "$1.$3");
-    const match = line.match(
-      /^(.+?)\s*(da\s+|起价\s*)?([€$]?\s*\d{1,4}(?:[.,]\d{1,2})?)(?:\s*[-–~至]\s*€?\s*(\d+(?:[.,]\d+)?))?\s*(?:€|eur|欧元|欧)?\s*(起)?$/i,
-    );
-    if (!match) continue;
-    const name = match[1]
-      .replace(/^[\W_]*[A-Z]?\s+(?=[A-Z]{4})/, "")
-      .replace(/[.·:：_\-\s]+$/gu, "")
-      .trim();
-    if (!/[a-zA-Z\u4e00-\u9fff]{2}/.test(name)) continue;
-    const price = Math.round(
-      Number(match[3].replace(/[^\d.,]/g, "").replace(",", ".")) * 100,
-    );
-    if (price < 200 || price > 100000) continue;
+    const parsed = parsePriceLine(raw);
+    if (!parsed) continue;
+    const { name, price, quote, line } = parsed;
     const hit = baseServices.find((x) =>
       [x.it, x.en, x.zh].some((t) => normal(t) === normal(name)),
     );
@@ -177,9 +162,6 @@ export function parseMenu(text: string) {
                 ? 3
                 : 0);
     const base = blank(cat);
-    const suspect =
-      price > 15000 ||
-      (/(?:[€$]|\bda|\d)\s*$/i.test(name) && !/(?:\d+\s*min)$/i.test(name));
     rows.push({
       ...base,
       zh: /[\u4e00-\u9fff]/.test(name) ? name : hit?.zh || "",
@@ -188,13 +170,7 @@ export function parseMenu(text: string) {
       price,
       mins: hit?.mins ?? 30,
       img: hit?.img ?? base.img,
-      quote: suspect
-        ? "€" + price / 100 + " ?"
-        : match[4]
-          ? "€" + price / 100 + "–" + match[4]
-          : match[2] || match[5]
-            ? "da €" + price / 100
-            : "",
+      quote,
       note: line.slice(0, 120),
     });
   }

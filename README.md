@@ -1,10 +1,10 @@
 # Qing Nail · 美甲预约系统
 
-**交接基线 2026-12-15 · Sites 第 3 版 · 仅供试约**
+**交接基线 2026-12-16 · Sites 第 4 版 · 仅供试约**
 
 [顾客试约](https://qing-nail.nice-hippo-2646.chatgpt.site/) · [商家中心](https://qing-nail.nice-hippo-2646.chatgpt.site/?merchant=1) · [完整源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/main.zip)
 
-这是意大利 Rovigo 的美甲预约项目。顾客可选项目、员工和时间，商家可维护价目表和独立排班。当前线上不会扣款或创建真实预约。仓库是独立的协作副本，没有绑定线上数据库，也没有自动部署。
+这是意大利 Rovigo 的美甲预约项目。顾客可按最低价直接预约起价与区间价项目，到店后当面确认最终价格，也可选员工和时间，商家可维护价目表和独立排班。当前线上不会扣款或创建真实预约。仓库是独立的协作副本，没有绑定线上数据库，也没有自动部署。
 
 ## Work Agent 从这里开始
 
@@ -18,7 +18,7 @@
 
 建议把下面的任务交给已连接本仓库的 Work Agent。
 
-> 阅读 Nancycreator/Qingnail 的 README.md、AGENTS.md、docs/HANDOFF.md 和 docs/PLAN.md。核对 main 及未合并 PR，复现 B-001 测试。先处理 M-001 并提出审批状态与迁移方案，确认接口后按角色分工。每项任务独立分支、附测试证据并提交草稿 PR。保留试约模式，不操作生产数据或真实付款。
+> 阅读 Nancycreator/Qingnail 的 README.md、AGENTS.md、docs/HANDOFF.md 和 docs/PLAN.md。核对 main 及未合并 PR，复现 B-001 和 B-004 测试。先处理 M-001 并提出审批状态与迁移方案，确认接口后按角色分工。每项任务独立分支、附测试证据并提交草稿 PR。保留试约模式，不操作生产数据或真实付款。
 
 ## 本地启动
 

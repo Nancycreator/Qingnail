@@ -4,6 +4,8 @@ import {
   MIN,
   atRome,
   withStaffHours,
+  bookingService,
+  validRange,
   ymd,
   plusDay,
   type Shop,
@@ -92,7 +94,7 @@ export const schema = z
                 .refine((h) => h.open < h.close),
             )
             .optional(),
-          away: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(150),
+          away: z.array(z.string().date()).max(150),
         }),
       )
       .min(1)
@@ -117,6 +119,7 @@ export const schema = z
   .refine(
     (a) =>
       a.open < a.close &&
+      a.services.every(validRange) &&
       [a.team, a.services].every(
         (b) => b.length === new Set(b.map((x) => x.id)).size,
       ) &&
@@ -131,12 +134,17 @@ export const guest = z.object({
   early: z.boolean(),
   accept: z.literal(true),
 });
+function readProfile(raw: string) {
+  const shop = withStaffHours(JSON.parse(raw) as Shop);
+  shop.services = shop.services.map((item) => bookingService(shop.id, item));
+  return shop;
+}
 export async function profile(id: string) {
   const raw = await sql(
     "SELECT profile FROM shops WHERE id=?",
     id,
   ).first<string>("profile");
-  if (raw) return withStaffHours(JSON.parse(raw) as Shop);
+  if (raw) return readProfile(raw);
   requireThat(id === seed.id, "missing");
   return seed;
 }
@@ -145,7 +153,7 @@ export async function managed(uid: string) {
     "SELECT profile FROM shops WHERE owner=?",
     uid,
   ).first<string>("profile");
-  return raw ? withStaffHours(JSON.parse(raw) as Shop) : null;
+  return raw ? readProfile(raw) : null;
 }
 export function display(s: Shop) {
   return { ...s, services: s.services.map((item) => ({ ...item, note: "" })) };
@@ -225,7 +233,7 @@ export async function insert(
 export function validDay(date: string) {
   const today = ymd(Date.now());
   requireThat(
-    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    z.string().date().safeParse(date).success &&
       date >= today &&
       date <= plusDay(today, 60),
   );
