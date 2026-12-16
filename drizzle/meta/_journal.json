@@ -29,6 +29,13 @@
       "when": 1797440209178,
       "tag": "0003_google_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797458988406,
+      "tag": "0004_customer_accounts",
+      "breakpoints": true
     }
   ]
 }

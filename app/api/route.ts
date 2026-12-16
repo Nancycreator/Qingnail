@@ -1,6 +1,7 @@
 import { begin, disconnect } from "./google/oauth";
 import { calendarInfo, syncCalendar } from "./google/sync";
 import { moveOptions, reschedule } from "./reschedule";
+import { customerSession, customerAuth } from "./customer-auth";
 import { merchantAuth } from "./merchant-auth";
 import {
   profile,
@@ -44,6 +45,8 @@ async function handle(req: Request, headers: Headers) {
   const b = JSON.parse(raw),
     op = b.op;
   const shop = typeof b.shop === "string" ? b.shop : "qing-nail";
+  if (typeof op === "string" && op.startsWith("customer"))
+    return customerAuth(req, headers, b);
   if (op === "shop")
     return { shop: display(await profile(shop)), now: Date.now() };
   if (op === "slots" || op === "book") {
@@ -67,6 +70,9 @@ async function handle(req: Request, headers: Headers) {
         (!early || b.early === true) &&
         b.policy === policyVersion,
     );
+    const customer = await customerSession(req);
+    if (b.accountEmail !== undefined)
+      requireThat((customer?.email ?? null) === b.accountEmail, "auth");
     const g = guest.parse(
       s.live
         ? b
@@ -99,16 +105,28 @@ async function handle(req: Request, headers: Headers) {
       b.start,
       slot.mins,
       code,
+      customer?.id ?? null,
     );
     await dispatch(row);
-    return { order: view(row), code };
+    return { order: view(row), code: customer ? undefined : code };
   }
   if (["lookup", "pay", "cancel", "withdraw"].includes(op)) {
-    requireThat(typeof b.code === "string" && b.code.length === 32, "code");
-    const row = await sql(
-      "SELECT * FROM bookings WHERE digest=?",
-      await digest(b.code),
-    ).first<Row>();
+    let row: Row | null;
+    if (typeof b.code === "string" && b.code.length === 32) {
+      row = await sql(
+        "SELECT * FROM bookings WHERE digest=? AND customer IS NULL",
+        await digest(b.code),
+      ).first<Row>();
+    } else {
+      requireThat(typeof b.id === "string" && b.id.length === 36, "code");
+      const customer = await customerSession(req);
+      requireThat(customer, "auth");
+      row = await sql(
+        "SELECT * FROM bookings WHERE id=? AND customer=?",
+        b.id,
+        customer.id,
+      ).first<Row>();
+    }
     requireThat(row, "code");
     if (op === "lookup") return { order: view(row) };
     if (

@@ -2,13 +2,17 @@
 
 2026-12-16 · 给项目负责人、Work Agent、开发和审查人员
 
+## E-001 独立站分支
+
+见 [外部站说明](EXTERNAL.md)。当前分支基于第 6 版新增顾客邮箱注册、登录、退出和跨设备预约记录，保留游客查询码。外部站采用独立数据库，真实 Cloudflare 访问地址以部署结果为准。27 项本地自动化测试及原预约脚本通过。已在独立构建中验证浏览器注册、刷新、退出、再次登录与订单列表。下文中的 Sites 网址和版本仅用作原站基线。
+
 ## 一、交接结论
 
 Qing Nail 已有可交互的三语预约试约站。顾客与商家可在演示环境走通基本流程。第 3 版已解决 Giulia 周日不可选，第 4 版已支持起价直接预约。第 5 版已支持申请占位、后台审批、模拟支付与到店定金抵扣。第 6 版支持商家改期和已付定金预约的 Google 主日历同步。当前仍为试约，不收款、不发信、不写入真实日历。下一步复核付款边界、邮件调度、收件箱和正式站迁移路径。
 
 |入口|基线|
 |---|---|
-|协作主仓库|[Nancycreator/Qingnail](https://github.com/Nancycreator/Qingnail)，本次分支 codex/c002-google-calendar，基于待合并的审批分支 codex/b002-approval|
+|协作主仓库|[Nancycreator/Qingnail](https://github.com/Nancycreator/Qingnail)，本次分支 codex/e001-external-email，基于日历分支 codex/c002-google-calendar|
 |公开试约|[顾客端](https://qing-nail.nice-hippo-2646.chatgpt.site/) · [商家中心](https://qing-nail.nice-hippo-2646.chatgpt.site/?merchant=1)|
 |原 Sites 源码|第 6 版，原仓库提交 6694c0cf5990396a3e2126ec5e461d9f51a357de|
 |GitHub 导入范围|上述提交的文件快照，另加交接文档、测试入口和忽略规则，移除托管项目 ID。原仓库提交历史和私有运行数据不随包分发|

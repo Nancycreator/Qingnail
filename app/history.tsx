@@ -63,12 +63,16 @@ export function status(o: Order, t: T) {
 }
 export function History({
   initial,
+  email,
+  login,
   close,
   title,
   t,
   l,
 }: {
   initial: string;
+  email: string;
+  login: () => void;
   close: () => void;
   title: string;
   t: T;
@@ -82,22 +86,31 @@ export function History({
     [error, err] = useState(""),
     [copied, copy] = useState(false);
   const latest = useRef(0);
+  const [mine, orders] = useState<Order[]>([]);
   const all = read(),
     now = Date.now();
-  async function load(secret: string, op = "lookup", bg = false) {
+  async function load(
+    secret: string | undefined,
+    op = "lookup",
+    bg = false,
+    booking = id,
+  ) {
     const seq = ++latest.current;
     if (!bg) {
       wait(true);
       err("");
     }
     try {
-      const r = await api(op, { code: secret.trim() });
+      const r = await api(
+        op,
+        secret ? { code: secret.trim() } : { id: booking },
+      );
       if (seq !== latest.current) return;
       if (r.url) {
         location.assign(r.url);
         return;
       }
-      remember(r.order.id, secret.trim());
+      if (secret) remember(r.order.id, secret.trim());
       choose(r.order.id);
       set(r.order);
       if (!bg) {
@@ -111,8 +124,23 @@ export function History({
     }
   }
   useEffect(() => {
-    if (initial && all[initial]) load(all[initial]);
-  }, [initial]);
+    if (initial && (all[initial] || email))
+      load(all[initial], "lookup", false, initial);
+  }, [initial, email]);
+  useEffect(() => {
+    let active = true;
+    if (email && !current)
+      api("customerOrders")
+        .then((r) => {
+          if (active) orders(r.orders);
+        })
+        .catch((e) => {
+          if (active) err(errorText(e, t));
+        });
+    return () => {
+      active = false;
+    };
+  }, [email, current?.id]);
   useEffect(() => {
     if (!action && !busy && current && awaiting(current.status)) {
       const interval = setInterval(
@@ -254,29 +282,31 @@ export function History({
           {current.status === "confirmed" && (
             <Deadline start={current.start} t={t} l={l} />
           )}
-          <div className="notice">
-            <b>
-              {t(
-                "Codice privato · conservalo",
-                "私密查询码 · 请保存",
-                "Save your private code",
-              )}
-            </b>
-            <button
-              className="bare flex code"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(all[id]);
-                  copy(true);
-                } catch {
-                  window.prompt("Code", all[id]);
-                }
-              }}
-            >
-              {all[id]} <Copy size={16} />
-              {copied ? " ✓" : ""}
-            </button>
-          </div>
+          {all[id] && (
+            <div className="notice">
+              <b>
+                {t(
+                  "Codice privato · conservalo",
+                  "私密查询码 · 请保存",
+                  "Save your private code",
+                )}
+              </b>
+              <button
+                className="bare flex code"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(all[id]);
+                    copy(true);
+                  } catch {
+                    window.prompt("Code", all[id]);
+                  }
+                }}
+              >
+                {all[id]} <Copy size={16} />
+                {copied ? " ✓" : ""}
+              </button>
+            </div>
+          )}
           {current.reason && (
             <p>
               {current.reason === "withdraw"
@@ -355,6 +385,42 @@ export function History({
       ) : (
         !busy && (
           <>
+            {email ? (
+              <>
+                <small>{email}</small>
+                {mine.length === 0 && (
+                  <p>
+                    {t(
+                      "Nessuna prenotazione associata.",
+                      "这个账号暂无预约。",
+                      "No bookings on this account yet.",
+                    )}
+                  </p>
+                )}
+                {mine.map((o) => (
+                  <button
+                    key={o.id}
+                    className="outline"
+                    onClick={() => load(undefined, "lookup", false, o.id)}
+                  >
+                    {o.receipt.salon} · {dateText(o.start, l)} · {status(o, t)}
+                  </button>
+                ))}
+              </>
+            ) : (
+              <button className="primary" onClick={login}>
+                {t("Accedi o registrati", "登录 / 注册", "Sign in or register")}
+              </button>
+            )}
+            {!!Object.keys(all).length && (
+              <small>
+                {t(
+                  "Prenotazioni come ospite su questo dispositivo",
+                  "本设备的游客预约",
+                  "Guest bookings on this device",
+                )}
+              </small>
+            )}
             {Object.keys(all)
               .reverse()
               .map((v) => (

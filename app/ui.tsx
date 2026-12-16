@@ -126,6 +126,7 @@ export async function api(op: string, data: object = {}) {
     url?: string;
     code: string;
     orders: import("./model").Order[];
+    customer?: { email: string } | null;
     anonymous?: boolean;
     mustChange?: boolean;
     done?: boolean;
