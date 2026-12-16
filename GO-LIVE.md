@@ -10,19 +10,33 @@
 4. 新价目表用正面、清晰、无反光照片，选择语言与栏数，旋转到文字朝上。识别后检查原文、行数、货币、小数点、分类和时长。可直接修正文本重新提取。导入为追加操作，避免重复导入初始 32 项。勾选确认后进入草稿，点“保存并发布”才会生效。AI 图片为示意图。
 5. 补全商家法定名称、税号、邮箱、隐私声明，核实身份与退款流程。顾客私密查询码需要保存，凭码可查询和取消。试约记录不会占用正式名额，不保存顾客联系方式，会在后续请求中清理满 7 天的试约。
 
+## 先申请、后付定金
+
+1. 顾客在确认页同意条款并提交申请，状态为「等待商家审批」，此时保留时段，不扣款。试约时请使用自己的试约店，不输入真实联系方式。在另一个窗口打开商家中心，按预约号、时间和员工核对。
+2. 商家进入「预约管理」，待审批订单优先显示。选择「同意申请」或「拒绝申请」后再确认。在「店铺设置 → 预约审批」可以更改默认 12 小时的时限（1–72 整小时）或开启自动通过。只影响新申请。
+3. 同意后，顾客在「我的预约」查看状态和付款截止时间。试约只提供「模拟支付定金」。最迟在同意后 2 小时或预约开始前付款，取较早时间。临近到店的实际审批期限也会缩短，正式模式为 Checkout 留出至少 31 分钟。审批拒绝、顾客撤销未付申请或任一阶段超时即释放名额。
+4. 付款后双方看到预约确认。商家完成服务时核对到店尾款，起价单输入当面商定的最终总价。系统只记录结算总价、抵扣定金并显示尾款，不会在线扣尾款。例如 €53 × 25% = €13.25，定金 €15。最终总价若为 €53，现场收 €38，若为 €60 则收 €45。
+
+## 正式邮件与超时通知（试约关闭）
+
+- 服务器配置 RESEND_API_KEY、QING_MAIL_FROM、QING_PUBLIC_ORIGIN（HTTPS 域名，不带结尾斜杠）、独立的 QING_LINK_SECRET 与 QING_JOB_SECRET（各自至少 32 个随机字符）。确认发件域名、商家登录邮箱及测试收件箱，禁止跟踪审批链接或记录查询参数。未配置时无法在商家端启用真实预约。
+- 正式模式向商家登录邮箱发送限时签名链接，打开仅显示确认页，提交后单次生效。批准后发送 Checkout 链接。拒绝、超时也通知顾客。付款确认后双方各收到 .ics 附件和 Google 日历添加链接。日历不自动带手机、邮箱或操作凭据，顾客备注将显示在事件中。日历变更、取消和 OAuth 自动同步另行实施。
+- 正式环境须由受信任的定时任务每分钟 POST /api/jobs，在 Authorization 请求头中传递 Bearer 加空格和 QING_JOB_SECRET。任务登记超时并重试待发邮件，每批最多 12 单，需监控邮件积压和投递结果。时段释放和过期保护直接按服务端时钟判断，不依赖任务运行。试约站未接外部调度或真实发信。
+- 上线前以测试账户验证真实集成、失败重试与对账。当前仅本地模拟 Stripe 和 Resend。若用户在已打开的支付页与取消同时操作，系统尝试关闭支付页，迟到款按退款流程处理。
+
 ## Stripe
 
 在 Sites 服务器密钥设置中配置 STRIPE_SECRET_KEY 和 STRIPE_WEBHOOK_SECRET。Qing Nail 的 Stripe 事件目的地为 https://qing-nail.nice-hippo-2646.chatgpt.site/api/stripe?shop=qing-nail 。其他店使用自己后台列出的独立变量和 URL，不能共用店主的 Stripe 账户。切勿把密钥放到商家资料、浏览器代码或聊天中。更新服务器密钥后须重新部署。
 
 1. 先用 Stripe 测试环境核对 Checkout 和退款。订阅 checkout.session.completed、checkout.session.expired、refund.updated。上线前停用测试，确认旧测试单全部处理完毕，再切换对应实际账户的两项密钥并通过后台启用。不要在公开环境用测试账户接真实预约。
-2. 服务端以欧分计价，固定价加各项目最低价后按合计金额的 25% 计算定金，四舍五入到分。仅收卡，付款页约 31 分钟失效，名额最多保留 32 分钟。经签名回调核对订单号、付款状态、币种和金额后才确认。超时后收到的付款进入退款。付款成功返回页会定时检查状态。
+2. 服务端以欧分计价，固定价加各项目最低价后按合计金额的 25% 向上取至 €5 的倍数，最高不超过合计。仅审批通过后创建限时付款页。经签名回调核对订单号、付款状态、币种和金额后才确认。超时后收到的付款进入退款。付款成功返回页会定时检查状态。
 3. 取消时按 Europe/Rome 对应的实际时刻计算。提前至少 24 小时或适用的线上撤回进入原路退款。退款失败或挂起时，后台显示处理中，核实 Stripe 后可重试。逾期或爽约需人工审核。商家违约如需另付一倍定金，要另行安排。服务完成后及时在后台标记完成。
-4. 上线前让意大利专业人士审核合同、撤回权、个人数据保留、支付和通知义务。页面提供回执和打印，无自动邮件或短信。另行安排向客户提供合同、撤回确认和所需的持久介质通知。正式订单未配置自动删除，需根据审核后的保留期限制定清理流程。
+4. 上线前让意大利专业人士审核合同、撤回权、个人数据保留、支付和通知义务。页面提供回执和打印，试约模式不发邮件或短信。另行安排向客户提供合同、撤回确认和所需的持久介质通知。正式订单未配置自动删除，需根据审核后的保留期限制定清理流程。
 
 [Stripe Checkout](https://docs.stripe.com/api/checkout/sessions/create) · [Webhook](https://docs.stripe.com/webhooks) · [退款](https://docs.stripe.com/api/refunds/create)
 
 ## 技术说明
 
-应用使用 Vinext、Cloudflare Workers 和 D1。环境初始化见 README.md，数据库结构按 drizzle/meta/_journal.json 顺序迁移。开发预览启动后，可在独立的本地 D1 运行 node scripts/booking-test.mjs。该测试会生成模拟预约。生产环境切勿用本机测试身份。服务器首次配置通过私密环境变量 QING_INITIAL_LOGIN 提供登录邮箱与随机加盐的 scrypt 校验值。D1 的 merchants 表保存登录信息，merchant_sessions 存放有效期 12 小时的会话摘要。首次设置后不会覆盖密码。商家后台不依赖 ChatGPT 账号。
+应用使用 Vinext、Cloudflare Workers 和 D1。环境初始化见 README.md，数据库结构按 drizzle/meta/_journal.json 顺序迁移。开发预览启动后，可在独立的本地 D1 运行 node scripts/booking-test.mjs。新增迁移 0002_approval 仅为 bookings 添加两个可空字段 checkout 和 mail。该测试会生成模拟预约。生产环境切勿用本机测试身份。服务器首次配置通过私密环境变量 QING_INITIAL_LOGIN 提供登录邮箱与随机加盐的 scrypt 校验值。D1 的 merchants 表保存登录信息，merchant_sessions 存放有效期 12 小时的会话摘要。首次设置后不会覆盖密码。商家后台不依赖 ChatGPT 账号。
 
 流程参考 [Booksy](https://support.booksy.com/hc/en-us/articles/21028092250258-How-do-I-customize-my-service-settings)、[Fresha](https://www.fresha.com/en-GB/help-center/knowledge-base/payments/101660-set-up-payment-policies) 和 [Easy!Appointments](https://github.com/alextselegidis/easyappointments)。本网站独立实现。浏览器内 OCR 使用 [Tesseract.js](https://github.com/naptha/tesseract.js) 的 LSTM 模型，字体采用 DM Sans 和 Cormorant Garamond。对应许可证放在 public 下。

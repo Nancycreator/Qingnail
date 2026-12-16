@@ -1,0 +1,15 @@
+import { env } from "cloudflare:workers";
+import { sql, type Row } from "../store";
+import { dispatch, mailReady } from "../notifications";
+import { expireHolds } from "../approval";
+export async function POST(req: Request) {
+  const key = (env as unknown as Record<string, string>).QING_JOB_SECRET;
+  if (!mailReady() || req.headers.get("authorization") !== "Bearer " + key)
+    return new Response(null, { status: 401 });
+  await expireHolds();
+  const pending = await sql(
+    "SELECT * FROM bookings WHERE mode='stripe' AND mail IS NOT NULL ORDER BY random() LIMIT 12",
+  ).all<Row>();
+  for (const row of pending.results) await dispatch(row);
+  return Response.json({ attempted: pending.results.length });
+}

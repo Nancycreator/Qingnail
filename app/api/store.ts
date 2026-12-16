@@ -1,6 +1,9 @@
 import { env } from "cloudflare:workers";
 import {
   DAY,
+  awaiting,
+  approvalDeadline,
+  paymentDeadline,
   MIN,
   atRome,
   withStaffHours,
@@ -76,6 +79,8 @@ export const schema = z
     close: z.number().int().max(1439),
     days: days.min(1),
     live: z.boolean(),
+    autoApprove: z.boolean().default(false),
+    approvalHours: z.number().int().min(1).max(72).default(12),
     team: z
       .array(
         z.object({
@@ -159,7 +164,7 @@ export function display(s: Shop) {
   return { ...s, services: s.services.map((item) => ({ ...item, note: "" })) };
 }
 export const blocking =
-  "(status IN ('confirmed','completed') OR (status='pending' AND expires>?))";
+  "(status IN ('confirmed','completed') OR (status IN ('pending','awaiting_approval','awaiting_payment') AND expires>?))";
 export async function occupied(shop: Shop, d: string) {
   const a = atRome(d, 0);
   const r = await sql(
@@ -177,14 +182,23 @@ export type Row = Omit<Order, "receipt"> & {
   receipt: string;
   digest: string;
   payment: string | null;
+  mail: string | null;
+  checkout: string | null;
 };
 export function view(row: Row): Order {
-  const { digest: _, payment: __, receipt, ...rest } = row;
+  const {
+    digest: _,
+    payment: __,
+    mail: _mail,
+    checkout: _checkout,
+    receipt,
+    ...rest
+  } = row;
   return {
     ...rest,
     receipt: JSON.parse(receipt),
     status:
-      row.status === "pending" && row.expires < Date.now()
+      awaiting(row.status) && row.expires <= Date.now()
         ? "expired"
         : row.status,
   };
@@ -201,10 +215,15 @@ export async function insert(
     mode = shop.live ? "stripe" : "demo",
     now = Date.now(),
     end = start + duration * MIN;
+  const status = shop.autoApprove ? "awaiting_payment" : "awaiting_approval";
+  const expires = shop.autoApprove
+    ? paymentDeadline(start, now)
+    : approvalDeadline(shop, start, now);
+  requireThat(expires > now, "conflict");
   // SQLite serializes this entire check-and-insert, including overlapping services.
   const inserted = await sql(
-    `INSERT INTO bookings(id,digest,shop,staff,start,end,created,expires,mode,status,receipt,changed)
- SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE shop=? AND mode=? AND staff=? AND start<? AND end>? AND ${blocking})
+    `INSERT INTO bookings(id,digest,shop,staff,start,end,created,expires,mode,status,receipt,changed,mail)
+ SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bookings WHERE shop=? AND mode=? AND staff=? AND start<? AND end>? AND ${blocking})
  AND COALESCE((SELECT revision FROM shops WHERE id=?),0)=?`,
     id,
     await digest(code),
@@ -213,11 +232,12 @@ export async function insert(
     start,
     end,
     now,
-    now + 32 * MIN,
+    expires,
     mode,
-    shop.live ? "pending" : "confirmed",
+    status,
     JSON.stringify(receipt),
     now,
+    shop.live ? status : null,
     shop.id,
     mode,
     staff,

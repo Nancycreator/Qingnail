@@ -31,7 +31,7 @@ import {
   priceLabel,
   atRome,
   cats,
-  money,
+  depositFor,
   slotsFor,
   capable,
   lengthFor,
@@ -98,7 +98,7 @@ export default function Page() {
   const id = s.id,
     items = s.services.filter((x) => selected.includes(x.id)),
     total = items.reduce((a, b) => a + b.price, 0),
-    deposit = Math.round(total / 4);
+    deposit = depositFor(total);
   const today = now ? ymd(now) : "",
     labels = cats(t),
     choices = s.team.filter((p) => capable(p, items)),
@@ -242,10 +242,6 @@ export default function Page() {
         ...(s.live ? contact : {}),
       });
       remember(result.order.id, result.code);
-      if (result.url) {
-        location.assign(result.url);
-        return;
-      }
       openOrder(result.order.id);
       show("history");
       go(0);
@@ -926,6 +922,28 @@ export default function Page() {
             <div className="notice">{demo(t)}</div>
           )}
           {contact.notes && <p>{contact.notes}</p>}
+          <div className="notice">
+            <b>
+              {s.autoApprove
+                ? t(
+                    "Approvazione automatica",
+                    "自动通过申请",
+                    "Automatic approval",
+                  )
+                : t(
+                    `Tempo massimo di risposta · ${s.approvalHours ?? 12} ore`,
+                    `商家审批时限最长为 ${s.approvalHours ?? 12} 小时`,
+                    `Maximum review time · ${s.approvalHours ?? 12} hours`,
+                  )}
+            </b>
+            <p>
+              {t(
+                "L’invio blocca l’orario senza addebiti. Dopo l’approvazione paga da «Le mie prenotazioni» entro 2 ore e prima dell’appuntamento. Alla scadenza l’orario si libera.",
+                "提交申请只保留时段，不扣款。通过后请在 2 小时内、预约开始前到「我的预约」支付定金，超时自动释放时段。",
+                "Submitting holds your slot at no charge. After approval, pay in My bookings within 2 hours and before your visit. Expired holds are released.",
+              )}
+            </p>
+          </div>
           <Policy t={t} />
           <label className="checkbox">
             <input
@@ -961,13 +979,7 @@ export default function Page() {
           >
             {saving
               ? "…"
-              : (s.live
-                  ? t("Prenota e paga ", "预约并支付 ", "Book and pay ")
-                  : t(
-                      "Simula pagamento · ",
-                      "模拟支付 · ",
-                      "Simulate payment · ",
-                    )) + money(deposit, l)}
+              : t("Invia richiesta", "提交预约申请", "Submit booking request")}
           </button>
         </Modal>
       )}

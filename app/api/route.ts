@@ -18,6 +18,7 @@ import {
 
 import {
   cancellationWindow,
+  depositFor,
   slotsFor,
   DAY,
   ymd,
@@ -25,10 +26,11 @@ import {
   MIN,
   withStaffHours,
 } from "../model";
-import { checkout, ready, refund, suffix } from "./pay";
+import { ready, refund, suffix } from "./pay";
+import { decide, unpaidAction } from "./approval";
+import { dispatch } from "./notifications";
 export const dynamic = "force-dynamic";
 async function handle(req: Request, headers: Headers) {
-  const origin = new URL(req.url).origin;
   requireThat(
     (!req.headers.get("origin") ||
       new URL(req.headers.get("origin")!).host === new URL(req.url).host) &&
@@ -74,7 +76,7 @@ async function handle(req: Request, headers: Headers) {
           },
     );
     const total = items.reduce((a, x) => a + x.price, 0),
-      deposit = Math.round(total / 4);
+      deposit = depositFor(total);
     requireThat(deposit === b.deposit && (!s.live || ready(shop)), "stripe");
     const code = crypto.randomUUID().replaceAll("-", "");
     const row = await insert(
@@ -95,20 +97,10 @@ async function handle(req: Request, headers: Headers) {
       slot.mins,
       code,
     );
-    if (s.live) {
-      try {
-        return { order: view(row), url: await checkout(row, origin), code };
-      } catch {
-        await sql(
-          "UPDATE bookings SET status='expired' WHERE id=? AND status='pending'",
-          row.id,
-        ).run();
-        throw new Error("stripe");
-      }
-    }
+    await dispatch(row);
     return { order: view(row), code };
   }
-  if (["lookup", "cancel", "withdraw"].includes(op)) {
+  if (["lookup", "pay", "cancel", "withdraw"].includes(op)) {
     requireThat(typeof b.code === "string" && b.code.length === 32, "code");
     const row = await sql(
       "SELECT * FROM bookings WHERE digest=?",
@@ -116,6 +108,14 @@ async function handle(req: Request, headers: Headers) {
     ).first<Row>();
     requireThat(row, "code");
     if (op === "lookup") return { order: view(row) };
+    if (
+      row.status === "awaiting_approval" ||
+      row.status === "awaiting_payment"
+    ) {
+      const result = await unpaidAction(row, op);
+      return result.order ? { order: view(result.order) } : { url: result.url };
+    }
+    requireThat(op !== "pay", "state");
     const now = Date.now();
     requireThat(
       row.status === "confirmed" &&
@@ -127,7 +127,7 @@ async function handle(req: Request, headers: Headers) {
         ? "refunding"
         : "review";
     const result = await sql(
-      "UPDATE bookings SET status=?,reason=?,changed=? WHERE id=? AND status='confirmed'",
+      "UPDATE bookings SET status=?,reason=?,changed=?,mail=NULL WHERE id=? AND status='confirmed'",
       status,
       op,
       now,
@@ -161,7 +161,11 @@ async function handle(req: Request, headers: Headers) {
   requireThat(s, "auth");
   if (op === "save") {
     requireThat(s && s.revision === b.data?.revision, "conflict");
-    const clean = schema.parse(b.data);
+    const clean = schema.parse({
+      autoApprove: s.autoApprove,
+      approvalHours: s.approvalHours,
+      ...b.data,
+    });
     if (clean.live)
       requireThat(
         ready(s.id) &&
@@ -198,33 +202,52 @@ async function handle(req: Request, headers: Headers) {
     requireThat(row, "missing");
     const now = Date.now(),
       action = b.action;
-    const allowed: Record<string, string[]> = {
-      confirmed: ["completed", "review", "refunding"],
-      review: ["retained", "refunding"],
-      retained: ["refunding"],
-      refunding: ["refunding"],
-    };
-    requireThat(
-      allowed[row.status]?.includes(action) &&
-        (["completed", "review"].includes(action) ? row.start <= now : true),
-      "state",
-    );
-    const state =
-      action === "review"
-        ? "no-show"
-        : action === "refunding" && row.status === "confirmed"
-          ? "salon"
-          : row.reason;
-    const change = await sql(
-      "UPDATE bookings SET status=?,changed=?,reason=? WHERE id=? AND status=?",
-      action,
-      now,
-      state,
-      row.id,
-      row.status,
-    ).run();
-    requireThat(change.meta.changes, "state");
-    if (action === "refunding") await refund(row).catch(() => {});
+    if (action === "approve" || action === "reject") {
+      await decide(row, action);
+    } else {
+      const allowed: Record<string, string[]> = {
+        confirmed: ["completed", "review", "refunding"],
+        review: ["retained", "refunding"],
+        retained: ["refunding"],
+        refunding: ["refunding"],
+      };
+      requireThat(
+        allowed[row.status]?.includes(action) &&
+          (["completed", "review"].includes(action) ? row.start <= now : true),
+        "state",
+      );
+      const state =
+        action === "review"
+          ? "no-show"
+          : action === "refunding" && row.status === "confirmed"
+            ? "salon"
+            : row.reason;
+      if (action === "completed") {
+        const receipt = view(row).receipt;
+        const total = b.finalTotal ?? receipt.total;
+        requireThat(
+          Number.isSafeInteger(total) &&
+            total >= receipt.total &&
+            total <= 200000000 &&
+            (total === receipt.total ||
+              receipt.items.some((item) => item.quote)),
+        );
+        receipt.finalTotal = total;
+        row.receipt = JSON.stringify(receipt);
+      }
+      const change = await sql(
+        "UPDATE bookings SET status=?,changed=?,reason=?,receipt=?,mail=NULL WHERE id=? AND shop=? AND status=?",
+        action,
+        now,
+        state,
+        row.receipt,
+        row.id,
+        s.id,
+        row.status,
+      ).run();
+      requireThat(change.meta.changes, "state");
+      if (action === "refunding") await refund(row).catch(() => {});
+    }
   }
   const rows = s
     ? await sql(

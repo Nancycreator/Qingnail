@@ -19,6 +19,7 @@ import {
   type Service,
   type Shop,
   law,
+  depositFor,
   clock,
   translate,
   lc,
@@ -395,9 +396,9 @@ export function Policy({ t }: { t: T }) {
       </b>
       <p>
         {t(
-          "La caparra confirmatoria del 25% si scala dal totale. Rimborso integrale se annulli con almeno 24 ore di anticipo. In caso di disdetta tardiva o mancata presentazione che costituisca grave inadempimento a te imputabile, il salone può recedere e trattenere la caparra. Se è il salone a essere inadempiente, puoi recedere ed esigere il doppio.",
-          "订单的 25% 为履约定金，可抵扣总价。提前至少 24 小时取消全额退还。逾期取消或未到店，若构成顾客应负责的重大违约，商家可解除合同并保留定金。若商家违约，顾客可解除合同并要求双倍返还。",
-          "The 25% deposit counts towards the total. Cancel at least 24 hours in advance for a full refund. If a late cancellation or missed visit is a serious breach attributable to you, the salon may terminate and retain the deposit. If the salon is in breach, you may terminate and claim twice the deposit.",
+          "Dopo l’approvazione versi il 25% arrotondato per eccesso al multiplo di 5 € più vicino, fino al totale. La caparra viene scalata per intero dal conto. Rimborso integrale se annulli con almeno 24 ore di anticipo. In caso di disdetta tardiva o mancata presentazione che costituisca grave inadempimento a te imputabile, il salone può recedere e trattenere la caparra. Se è il salone a essere inadempiente, puoi recedere ed esigere il doppio.",
+          "商家同意后支付定金。按订单总额的 25% 向上取整至 €5 的倍数，最高不超过订单总额。结账时全额抵扣。提前至少 24 小时取消全额退还。逾期取消或未到店，若构成顾客应负责的重大违约，商家可解除合同并保留定金。若商家违约，顾客可解除合同并要求双倍返还。",
+          "After approval, pay 25% rounded up to the next multiple of €5, capped at the total. The full deposit comes off your final bill. Cancel at least 24 hours in advance for a full refund. If a late cancellation or missed visit is a serious breach attributable to you, the salon may terminate and retain the deposit. If the salon is in breach, you may terminate and claim twice the deposit.",
         )}
       </p>
       <p>
@@ -431,17 +432,25 @@ export function Price({ s, l }: { s: Service; l: Lang }) {
 }
 export function Bill({
   total,
+  deposit = depositFor(total),
+  state = "",
   items,
   l,
   t,
 }: {
   total: number;
+  deposit?: number;
+  state?: string;
   items: Service[];
   l: Lang;
   t: T;
 }) {
-  const deposit = Math.round(total / 4);
-  const variable = items.some((x) => !!x.quote);
+  const paid = state === "confirmed" || state === "completed";
+  const variable = state !== "completed" && items.some((x) => !!x.quote);
+  const closed =
+    state &&
+    !paid &&
+    !["awaiting_approval", "awaiting_payment", "pending"].includes(state);
   return (
     <div className="bill">
       <div className="between">
@@ -449,14 +458,39 @@ export function Bill({
         <strong>{priceLabel(total, variable, l)}</strong>
       </div>
       <div className="between accent">
-        <span>{t("Caparra oggi", "今日定金", "Deposit today")} · 25%</span>
+        <span>
+          {paid
+            ? t("Caparra versata", "已付定金", "Deposit paid")
+            : closed
+              ? t("Caparra prevista", "原定定金", "Original deposit")
+              : t(
+                  "Caparra dopo l’approvazione",
+                  "审批通过后付定金",
+                  "Deposit after approval",
+                )}
+        </span>
         <b>{money(deposit, l)}</b>
       </div>
-      <div className="between muted">
-        <span>{t("Da pagare in salone", "到店支付", "Due at salon")}</span>
-        {priceLabel(total - deposit, variable, l)}
-      </div>
-      {variable && (
+      {!closed && (
+        <div className="between muted">
+          <span>
+            {state === "completed"
+              ? t("Saldo dopo la caparra", "抵扣后尾款", "Balance after credit")
+              : t("Saldo in salone", "到店尾款", "Balance at salon")}
+          </span>
+          {priceLabel(total - deposit, variable, l)}
+        </div>
+      )}
+      {!state && (
+        <small>
+          {t(
+            "25% arrotondato per eccesso a multipli di 5 €, fino al totale.",
+            "定金按 25% 向上取整至 €5 的倍数，最高不超过总价。",
+            "25% rounded up to a multiple of €5, capped at the total.",
+          )}
+        </small>
+      )}
+      {variable && !closed && (
         <p className="priceNote">
           {t(
             "Prenoti al prezzo minimo, su cui si calcola la caparra. Prima del servizio concordi di persona in salone il prezzo finale e gli eventuali extra.",

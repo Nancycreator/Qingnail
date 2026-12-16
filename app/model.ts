@@ -83,6 +83,8 @@ export type Shop = {
   services: Service[];
   team: Staff[];
   live: boolean;
+  autoApprove?: boolean;
+  approvalHours?: number;
   revision: number;
   privacy: string;
 };
@@ -96,6 +98,8 @@ export type Receipt = {
   notes: string;
   total: number;
   deposit: number;
+  finalTotal?: number;
+  policy?: string;
   salon: string;
   address: string;
   early: boolean;
@@ -281,4 +285,21 @@ export function law(n: number) {
   );
 }
 export const serviceLabel = (s: Service, l: Lang) => s[l] || s.it;
-export const policyVersion = "2026-12-a";
+export const policyVersion = "2026-12-b";
+
+// All money is in cents. Compute once on the combined minimum, not per item.
+export function depositFor(total: number) {
+  return Math.min(total, Math.ceil(total / 2000) * 500);
+}
+export const paymentDeadline = (start: number, now: number) =>
+  Math.min(start, now + 120 * MIN);
+export function approvalDeadline(shop: Shop, start: number, now: number) {
+  // Leave enough time for a Stripe Checkout session before a near-term visit.
+  return Math.min(
+    start - (shop.live ? 31 * MIN : 0),
+    now + (shop.approvalHours ?? 12) * 60 * MIN,
+  );
+}
+export function awaiting(status: string) {
+  return ["awaiting_approval", "awaiting_payment", "pending"].includes(status);
+}

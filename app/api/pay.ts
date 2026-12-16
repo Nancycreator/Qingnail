@@ -1,3 +1,4 @@
+import { mailReady, publicOrigin, dispatch } from "./notifications";
 import { env } from "cloudflare:workers";
 import { sql, requireThat, type Row } from "./store";
 import { type Receipt, shopPath, MIN } from "../model";
@@ -8,7 +9,9 @@ function secret(shop: string, name: string) {
 }
 export const ready = (shop: string) =>
   !!(
-    secret(shop, "STRIPE_SECRET_KEY") && secret(shop, "STRIPE_WEBHOOK_SECRET")
+    mailReady() &&
+    secret(shop, "STRIPE_SECRET_KEY") &&
+    secret(shop, "STRIPE_WEBHOOK_SECRET")
   );
 async function stripe(
   shop: string,
@@ -26,11 +29,30 @@ async function stripe(
       "Idempotency-Key": key,
     },
     body: new URLSearchParams(params),
+    signal: AbortSignal.timeout(8000),
   });
   requireThat(res.ok, "stripe");
-  return (await res.json()) as { url: string; status: string };
+  return (await res.json()) as { id: string; url: string; status: string };
 }
-export async function checkout(row: Row, origin: string) {
+export async function closeCheckout(row: Row, id?: string) {
+  const session = id ?? (row.checkout && JSON.parse(row.checkout).id);
+  if (!session) return;
+  await stripe(
+    row.shop,
+    "checkout/sessions/" + encodeURIComponent(session) + "/expire",
+    {},
+    "expire-" + row.id,
+  );
+}
+export async function paymentLink(row: Row) {
+  requireThat(
+    row.mode === "stripe" &&
+      row.status === "awaiting_payment" &&
+      row.expires > Date.now(),
+    "state",
+  );
+  if (row.checkout) return JSON.parse(row.checkout).url as string;
+  const origin = publicOrigin();
   const r = JSON.parse(row.receipt) as Receipt;
   const back =
     origin +
@@ -51,17 +73,27 @@ export async function checkout(row: Row, origin: string) {
       "line_items[0][price_data][unit_amount]": String(r.deposit),
       "line_items[0][quantity]": "1",
       "line_items[0][price_data][product_data][name]":
-        r.salon + " · Caparra 25% · " + row.id.slice(0, 8),
-      expires_at: String(Math.floor((row.expires - MIN) / 1000)),
+        r.salon + " · Caparra · " + row.id.slice(0, 8),
+      expires_at: String(Math.floor(row.expires / 1000)),
       success_url: back,
       cancel_url: back,
     },
     "pay-" + row.id,
   );
   requireThat(
-    session.url?.startsWith("https://checkout.stripe.com/"),
+    session.id && session.url?.startsWith("https://checkout.stripe.com/"),
     "stripe",
   );
+  const saved = await sql(
+    "UPDATE bookings SET checkout=? WHERE id=? AND status='awaiting_payment' AND expires>?",
+    JSON.stringify({ id: session.id, url: session.url }),
+    row.id,
+    Date.now(),
+  ).run();
+  if (!saved.meta.changes) {
+    await closeCheckout(row, session.id).catch(() => {});
+    throw new Error("state");
+  }
   return session.url;
 }
 export async function refund(row: Row) {
@@ -137,10 +169,11 @@ async function webhook(req: Request) {
     o.metadata.reservation,
     shop,
   ).first<Row>();
-  requireThat(row);
+  requireThat(row && (!row.checkout || JSON.parse(row.checkout).id === o.id));
   if (event.type.endsWith("expired")) {
     await sql(
-      "UPDATE bookings SET status='expired' WHERE id=? AND status='pending'",
+      "UPDATE bookings SET mail=CASE WHEN status='awaiting_payment' THEN 'expired' END,reason=status,status='expired',changed=?,checkout=NULL WHERE id=? AND status IN ('pending','awaiting_payment')",
+      Date.now(),
       row.id,
     ).run();
     return;
@@ -154,7 +187,12 @@ async function webhook(req: Request) {
   );
   const now = Date.now();
   await sql(
-    "UPDATE bookings SET status=CASE WHEN status='pending' AND expires>? THEN 'confirmed' ELSE 'refunding' END,payment=?,changed=? WHERE id=? AND status IN ('pending','expired')",
+    `UPDATE bookings SET
+       status=CASE WHEN status IN ('pending','awaiting_payment') AND expires>? THEN 'confirmed' ELSE 'refunding' END,
+       mail=CASE WHEN status='awaiting_payment' AND expires>? THEN 'confirmed' END,
+       payment=?,changed=?,checkout=NULL WHERE id=? AND payment IS NULL
+       AND (status IN ('pending','awaiting_payment','cancelled') OR (status='expired' AND reason IS NOT 'awaiting_approval'))`,
+    now,
     now,
     o.payment_intent,
     now,
@@ -164,6 +202,7 @@ async function webhook(req: Request) {
     "SELECT * FROM bookings WHERE id=?",
     row.id,
   ).first<Row>();
+  if (updated?.status === "confirmed") await dispatch(updated);
   if (updated?.status === "refunding") await refund(updated);
 }
 export async function stripeEvent(req: Request) {
