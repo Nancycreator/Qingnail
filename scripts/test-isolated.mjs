@@ -76,6 +76,8 @@ for (const approval of [true, false]) {
       run(
         [
           "--test",
+          // The deadline fixture writes directly to the shared local D1 SQLite file.
+          "--test-concurrency=1",
           "scripts/b002.test.mjs",
           "scripts/payment-mock.test.mjs",
           "scripts/google-calendar.test.mjs",
