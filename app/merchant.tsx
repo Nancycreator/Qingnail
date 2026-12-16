@@ -638,6 +638,7 @@ export function Merchant({ l, t }: Props) {
   const [importing, scanMenu] = useState(false),
     [filter, date] = useState(""),
     [by, who] = useState(""),
+    [amount, setAmount] = useState(0),
     [job, act] = useState<{ o: Order; action: string; verb: string }>(),
     [added, add] = useState<Service>();
   const labels = [
@@ -676,6 +677,41 @@ export function Merchant({ l, t }: Props) {
   useEffect(() => {
     call("account");
   }, []);
+  useEffect(() => {
+    if (
+      !account?.user ||
+      !s ||
+      tab !== 0 ||
+      job ||
+      pending ||
+      security ||
+      JSON.stringify(s) !== JSON.stringify(account.shop)
+    )
+      return;
+    let active = true;
+    const timer = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const result = await api("reload");
+        if (active && result.shop?.id === s.id)
+          set((prev) => (prev ? { ...prev, orders: result.orders } : prev));
+      } catch {
+        /* The manual refresh button surfaces connection errors. */
+      }
+    }, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [account, s, tab, job, pending, security]);
+  useEffect(() => {
+    if (!account?.user) return;
+    const id = new URLSearchParams(location.search).get("order");
+    if (id)
+      document
+        .getElementById("order-" + id)
+        ?.scrollIntoView({ block: "center" });
+  }, [account?.user]);
   const alert = error && (
     <div role="alert" className="error">
       {error}
@@ -744,8 +780,21 @@ export function Merchant({ l, t }: Props) {
   const orders = account.orders.filter(
     (o) => (!by || o.staff === by) && (!filter || ymd(o.start) === filter),
   );
+  const waiting = orders.filter((o) => o.status === "awaiting_approval");
+  orders.sort(
+    (a, b) =>
+      Number(b.status === "awaiting_approval") -
+        Number(a.status === "awaiting_approval") ||
+      (a.status === "awaiting_approval"
+        ? a.expires - b.expires
+        : a.start - b.start),
+  );
   const actions = (o: Order) => {
     const buttons: Record<string, string> = {};
+    if (o.status === "awaiting_approval") {
+      buttons.approve = t("Approva", "同意申请", "Approve");
+      buttons.reject = t("Rifiuta", "拒绝申请", "Decline");
+    }
     if (o.status === "confirmed" && o.start <= Date.now()) {
       buttons.completed = t("Completata", "已到店完成", "Completed");
       buttons.review = t("Assenza", "未到店", "No-show");
@@ -763,9 +812,13 @@ export function Merchant({ l, t }: Props) {
           : t("Rimborsa", "退还定金", "Refund");
     return Object.entries(buttons).map(([action, verb]) => (
       <button
-        className="outline"
+        className={action === "approve" ? "primary" : "outline"}
         key={action}
-        onClick={() => act({ o, verb, action })}
+        disabled={pending}
+        onClick={() => {
+          setAmount(o.receipt.total);
+          act({ o, verb, action });
+        }}
       >
         {verb}
       </button>
@@ -872,13 +925,19 @@ export function Merchant({ l, t }: Props) {
                 {t("Tutte le date", "全部日期", "All dates")}
               </button>
             </div>
+            {waiting.length > 0 && (
+              <b className="accent">
+                {t("Da approvare", "待审批", "Needs approval")} ·{" "}
+                {waiting.length}
+              </b>
+            )}
             {!orders.length && (
               <p className="muted">
                 {t("Nessuna prenotazione.", "暂无预约。", "No appointments.")}
               </p>
             )}
             {orders.map((o) => (
-              <div className="agenda stack" key={o.id}>
+              <div id={"order-" + o.id} className="agenda stack" key={o.id}>
                 <div className="between wrap">
                   <b>
                     {dateText(o.start, l)} · {o.receipt.person} ·{" "}
@@ -889,26 +948,56 @@ export function Merchant({ l, t }: Props) {
                 <p>
                   {o.receipt.items.map((x) => serviceLabel(x, l)).join(" + ")} ·{" "}
                   {priceLabel(
-                    o.receipt.total,
-                    o.receipt.items.some((x) => !!x.quote),
+                    o.receipt.finalTotal ?? o.receipt.total,
+                    o.status !== "completed" &&
+                      o.receipt.items.some((x) => !!x.quote),
                     l,
                   )}{" "}
-                  · 25% {money(o.receipt.deposit, l)}
+                  · {t("Caparra", "定金", "Deposit")}{" "}
+                  {money(o.receipt.deposit, l)}
                 </p>
-                {o.receipt.items.some((x) => !!x.quote) && (
-                  <p className="priceNote">
+                {["awaiting_approval", "awaiting_payment"].includes(
+                  o.status,
+                ) && (
+                  <b>
+                    {o.status === "awaiting_approval"
+                      ? t("Rispondi entro", "审批截止", "Decide by")
+                      : t("Pagamento entro", "付款截止", "Pay by")}{" "}
+                    · {dateText(o.expires, l)} · Roma
+                  </b>
+                )}
+                {["confirmed", "completed"].includes(o.status) && (
+                  <b>
                     {t(
-                      "Concorda in salone il prezzo finale per",
-                      "到店后请当面确认以下项目的最终价格",
-                      "Agree on the final price in person for",
+                      "Saldo dopo la caparra",
+                      "抵扣后尾款",
+                      "Balance after credit",
                     )}{" "}
                     ·{" "}
-                    {o.receipt.items
-                      .filter((x) => !!x.quote)
-                      .map((x) => serviceLabel(x, l))
-                      .join(", ")}
-                  </p>
+                    {priceLabel(
+                      (o.receipt.finalTotal ?? o.receipt.total) -
+                        o.receipt.deposit,
+                      o.status !== "completed" &&
+                        o.receipt.items.some((x) => x.quote),
+                      l,
+                    )}
+                  </b>
                 )}
+                {o.status !== "completed" &&
+                  o.receipt.items.some((x) => !!x.quote) && (
+                    <p className="priceNote">
+                      {t(
+                        "Concorda in salone il prezzo finale per",
+                        "到店后请当面确认以下项目的最终价格",
+                        "Agree on the final price in person for",
+                      )}{" "}
+                      ·{" "}
+                      {o.receipt.items
+                        .filter((x) => !!x.quote)
+                        .map((x) => serviceLabel(x, l))
+                        .join(", ")}
+                    </p>
+                  )}
                 {o.mode !== "demo" && (
                   <p>
                     {o.receipt.name} · {o.receipt.phone} · {o.receipt.email}
@@ -917,7 +1006,7 @@ export function Merchant({ l, t }: Props) {
                   </p>
                 )}
                 <small>
-                  #{o.id.slice(0, 8)} · {dateText(o.changed, l)} {o.reason}
+                  #{o.id.slice(0, 8)} · {dateText(o.changed, l)}
                 </small>
                 <div className="flex wrap">{actions(o)}</div>
               </div>
@@ -1055,7 +1144,53 @@ export function Merchant({ l, t }: Props) {
                 />
               ))}
             </div>
-            <h3>Stripe · 25%</h3>
+            <h3>
+              {t("Approvazione richieste", "预约审批", "Booking approval")}
+            </h3>
+            <label className="checkbox">
+              <input
+                type="checkbox"
+                checked={s.autoApprove ?? false}
+                onChange={(e) =>
+                  patch({
+                    autoApprove: e.target.checked,
+                    approvalHours: s.approvalHours || 12,
+                  })
+                }
+              />
+              {t(
+                "Approva automaticamente",
+                "自动通过预约申请",
+                "Automatically approve requests",
+              )}
+            </label>
+            {!s.autoApprove && (
+              <label>
+                {t(
+                  "Tempo per rispondere (1–72 ore)",
+                  "审批时限（1–72 小时）",
+                  "Review period (1–72 hours)",
+                )}
+                <input
+                  type="number"
+                  min={1}
+                  max={72}
+                  step={1}
+                  value={s.approvalHours === 0 ? "" : (s.approvalHours ?? 12)}
+                  onChange={(e) =>
+                    patch({ approvalHours: Number(e.target.value) })
+                  }
+                />
+              </label>
+            )}
+            <p>
+              {t(
+                "Le nuove richieste bloccano l’orario. Dopo l’approvazione il cliente ha fino a 2 ore per pagare, prima dell’appuntamento. Caparra del 25% arrotondata per eccesso a multipli di 5 €, fino al totale.",
+                "新申请会保留时段。审批通过后，顾客须在 2 小时内、预约开始前支付定金。定金按 25% 向上取整至 €5 的倍数，最高不超过总价。",
+                "New requests hold a slot. After approval, customers have up to 2 hours to pay before their visit. Deposits are 25% rounded up to a multiple of €5, capped at the total.",
+              )}
+            </p>
+            <h3>Stripe · {t("Email", "邮件", "Email")}</h3>
             <div className="notice">
               {account.ready
                 ? t(
@@ -1072,6 +1207,9 @@ export function Merchant({ l, t }: Props) {
                 STRIPE_SECRET_KEY{account.suffix}
                 <br />
                 STRIPE_WEBHOOK_SECRET{account.suffix}
+                <br />
+                RESEND_API_KEY · QING_MAIL_FROM · QING_PUBLIC_ORIGIN ·
+                QING_LINK_SECRET · QING_JOB_SECRET
                 <br />
                 Webhook · {location.origin}/api/stripe?shop={s.id}
               </p>
@@ -1112,7 +1250,15 @@ export function Merchant({ l, t }: Props) {
             </span>
             <button
               className="primary"
-              disabled={pending || !s.services.every(validRange)}
+              disabled={
+                pending ||
+                !s.services.every(validRange) ||
+                !(
+                  Number.isInteger(s.approvalHours ?? 12) &&
+                  (s.approvalHours ?? 12) >= 1 &&
+                  (s.approvalHours ?? 12) <= 72
+                )
+              }
               onClick={() => call("save", { data: s })}
             >
               <Check size={18} />
@@ -1167,18 +1313,85 @@ export function Merchant({ l, t }: Props) {
             {dateText(job.o.start, l)} · {job.o.receipt.name} ·{" "}
             {money(job.o.receipt.deposit, l)}
           </p>
-          <p>
-            {t(
-              "Verifica la motivazione e i diritti del cliente. Eventuali somme ulteriori vanno gestite separatamente.",
-              "请核查原因和顾客的法定权利。额外应付金额需单独处理。",
-              "Check the reason and statutory rights. Handle any additional amount separately.",
-            )}
-          </p>
+          {job.action === "approve" ? (
+            <p>
+              {t(
+                "Il cliente avrà fino a 2 ore per pagare. La prenotazione sarà confermata solo dopo il pagamento.",
+                "顾客最多有 2 小时支付定金，付款后预约才会确认。",
+                "The customer has up to 2 hours to pay. Payment confirms the appointment.",
+              )}
+            </p>
+          ) : job.action === "reject" ? (
+            <p>
+              {t(
+                "Libera subito l’orario. Nessun addebito.",
+                "拒绝后立即释放时段，顾客没有扣款。",
+                "Declining releases the slot immediately. No charge.",
+              )}
+            </p>
+          ) : job.action === "completed" ? (
+            <>
+              {job.o.receipt.items.some((x) => x.quote) && (
+                <label>
+                  {t(
+                    "Totale concordato in salone (€)",
+                    "到店商定总价（€）",
+                    "Agreed total at salon (€)",
+                  )}
+                  <input
+                    type="number"
+                    step=".01"
+                    min={job.o.receipt.total / 100}
+                    defaultValue={job.o.receipt.total / 100}
+                    onChange={(e) =>
+                      setAmount(Math.round(Number(e.target.value) * 100))
+                    }
+                  />
+                </label>
+              )}
+              {amount >= job.o.receipt.total ? (
+                <b>
+                  {t(
+                    "Saldo da riscuotere in salone",
+                    "到店应收尾款",
+                    "Balance to collect at salon",
+                  )}{" "}
+                  · {money(amount, l)} − {money(job.o.receipt.deposit, l)} ={" "}
+                  {money(amount - job.o.receipt.deposit, l)}
+                </b>
+              ) : (
+                <p className="error">
+                  {t(
+                    "Inferiore al minimo",
+                    "低于预约最低价",
+                    "Below the booking minimum",
+                  )}
+                </p>
+              )}
+            </>
+          ) : (
+            <p>
+              {t(
+                "Verifica la motivazione e i diritti del cliente. Eventuali somme ulteriori vanno gestite separatamente.",
+                "请核查原因和顾客的法定权利。额外应付金额需单独处理。",
+                "Check the reason and statutory rights. Handle any additional amount separately.",
+              )}
+            </p>
+          )}
           {alert}
           <button
-            disabled={pending}
+            disabled={
+              pending ||
+              (job.action === "completed" && amount < job.o.receipt.total)
+            }
             className="primary"
-            onClick={() => call("manage", { id: job.o.id, action: job.action })}
+            onClick={() =>
+              call("manage", {
+                id: job.o.id,
+                action: job.action,
+                finalTotal: job.action === "completed" ? amount : undefined,
+              })
+            }
           >
             {job.verb}
           </button>

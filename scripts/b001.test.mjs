@@ -75,7 +75,7 @@ test("B-001: save Giulia Sunday, reload as owner and customer, then reserve", as
     staff: p.id,
     date,
     start: times[0].ms,
-    deposit: 300,
+    deposit: 500,
     accept: true,
     early: true,
     lang: "it",

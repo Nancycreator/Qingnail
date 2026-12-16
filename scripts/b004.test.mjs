@@ -56,11 +56,11 @@ test("B-004: fixed, range and from services book together at minimum, with serve
     early: true,
     accept: true,
   };
-  const result = await request("book", { ...body, deposit: 1925 });
+  const result = await request("book", { ...body, deposit: 2000 });
   assert.ok(result.order, result.error);
   const { order } = await request("lookup", { code: result.code });
   assert.equal(order.receipt.total, 7700);
-  assert.equal(order.receipt.deposit, 1925);
+  assert.equal(order.receipt.deposit, 2000);
   assert.deepEqual(
     order.receipt.items.map((x) => x.quote),
     ["", "€10–15", "da €55"],
@@ -68,7 +68,7 @@ test("B-004: fixed, range and from services book together at minimum, with serve
   assert.ok(order.receipt.items.every((x) => !x.note));
   assert.equal(
     (await request("cancel", { code: result.code })).order.status,
-    "refunded",
+    "cancelled",
   );
   assert.equal(
     (await request("book", { ...body, deposit: 1924 })).error,

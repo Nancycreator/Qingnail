@@ -1,10 +1,12 @@
 "use client";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useRef } from "react";
 import {
   type T,
   type Lang,
   type Order,
   priceLabel,
+  money,
+  awaiting,
   cancellationWindow,
   DAY,
   dateText,
@@ -21,6 +23,18 @@ export const remember = (id: string, code: string) =>
   );
 export function status(o: Order, t: T) {
   const labels: Record<string, string> = {
+    awaiting_approval: t(
+      "In attesa del salone",
+      "等待商家审批",
+      "Awaiting salon approval",
+    ),
+    awaiting_payment: t(
+      "Approvata · Da pagare",
+      "已通过 · 待付定金",
+      "Approved · Deposit due",
+    ),
+    rejected: t("Richiesta rifiutata", "商家已拒绝", "Request declined"),
+    cancelled: t("Richiesta annullata", "申请已取消", "Request cancelled"),
     pending: t("Pagamento in attesa", "等待付款确认", "Payment pending"),
     expired: t("Scaduta", "已超时", "Expired"),
     confirmed: t("Prenotazione confermata", "预约已确认", "Booking confirmed"),
@@ -67,43 +81,59 @@ export function History({
     [busy, wait] = useState(false),
     [error, err] = useState(""),
     [copied, copy] = useState(false);
+  const latest = useRef(0);
   const all = read(),
     now = Date.now();
   async function load(secret: string, op = "lookup", bg = false) {
-    if (!bg) wait(true);
-    err("");
+    const seq = ++latest.current;
+    if (!bg) {
+      wait(true);
+      err("");
+    }
     try {
       const r = await api(op, { code: secret.trim() });
+      if (seq !== latest.current) return;
+      if (r.url) {
+        location.assign(r.url);
+        return;
+      }
       remember(r.order.id, secret.trim());
       choose(r.order.id);
       set(r.order);
-      ask("");
-      enter("");
+      if (!bg) {
+        ask("");
+        enter("");
+      }
     } catch (e) {
-      err(errorText(e, t));
+      if (seq === latest.current && !bg) err(errorText(e, t));
     } finally {
-      wait(false);
+      if (seq === latest.current && !bg) wait(false);
     }
   }
   useEffect(() => {
     if (initial && all[initial]) load(all[initial]);
   }, [initial]);
   useEffect(() => {
-    if (current?.status === "pending") {
+    if (!action && !busy && current && awaiting(current.status)) {
       const interval = setInterval(
         () => load(all[current.id], "lookup", true),
-        4000,
+        6000,
       );
       return () => clearInterval(interval);
     }
-  }, [current?.status]);
+  }, [current?.status, current?.id, busy, action]);
   const r = current?.receipt,
     withdraw = t(
       "Recedere dal contratto qui",
       "在此撤回合同",
       "Withdraw from contract here",
     ),
-    cancel = t("Annulla prenotazione", "取消预约", "Cancel booking");
+    unpaid =
+      current?.status === "awaiting_approval" ||
+      current?.status === "awaiting_payment",
+    cancel = unpaid
+      ? t("Annulla richiesta", "取消申请", "Cancel request")
+      : t("Annulla prenotazione", "取消预约", "Cancel booking");
   return (
     <Modal title={title} close={close}>
       {busy && <Loading />}
@@ -113,6 +143,8 @@ export function History({
           <button
             className="link flex"
             onClick={() => {
+              latest.current++;
+              wait(false);
               set(undefined);
               ask("");
               choose("");
@@ -121,7 +153,7 @@ export function History({
             <ChevronLeft size={16} />
             {title}
           </button>
-          <h3 className="flex accent">
+          <h3 role="status" className="flex accent">
             <CalendarCheck />
             {status(current, t)}
           </h3>
@@ -146,7 +178,79 @@ export function History({
               <b>{priceLabel(x.price, !!x.quote, l)}</b>
             </div>
           ))}
-          <Bill items={r.items} total={r.total} t={t} l={l} />
+          <Bill
+            items={r.items}
+            total={r.finalTotal ?? r.total}
+            deposit={r.deposit}
+            state={current.status}
+            t={t}
+            l={l}
+          />
+          {unpaid && !action && (
+            <>
+              <div className="notice">
+                <b>
+                  {current.status === "awaiting_approval"
+                    ? t(
+                        "In attesa, nessun addebito. Risposta entro",
+                        "时段已保留，尚未扣款。审批截止",
+                        "Slot held at no charge. Review by",
+                      )
+                    : t(
+                        "Paga per confermare entro",
+                        "请在此时间前付款以确认预约",
+                        "Pay to confirm by",
+                      )}{" "}
+                  {dateText(current.expires, l)} · Roma
+                </b>
+                <p>
+                  {t(
+                    "Alla scadenza l’orario si libera. Controlla qui lo stato della richiesta.",
+                    "超时将释放时段。可在「我的预约」查看进度。",
+                    "Your slot is released at the deadline. Check My bookings for updates.",
+                  )}
+                </p>
+              </div>
+              {current.status === "awaiting_payment" && (
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => load(all[id], "pay")}
+                >
+                  {current.mode === "demo"
+                    ? t("Simula pagamento", "模拟支付定金", "Simulate deposit")
+                    : t("Paga la caparra", "支付定金", "Pay deposit")}{" "}
+                  · {money(r.deposit, l)}
+                </button>
+              )}
+              <button
+                className="link"
+                disabled={busy}
+                onClick={() => load(all[id])}
+              >
+                {t("Aggiorna stato", "刷新状态", "Refresh status")}
+              </button>
+              <button
+                className="outline"
+                disabled={busy}
+                onClick={() => {
+                  latest.current++;
+                  ask("cancel");
+                }}
+              >
+                {cancel}
+              </button>
+            </>
+          )}
+          {["expired", "rejected", "cancelled"].includes(current.status) && (
+            <p>
+              {t(
+                "Orario liberato. Puoi inviare una nuova richiesta.",
+                "时段已释放，可以重新申请预约。",
+                "The slot has been released. You can make another request.",
+              )}
+            </p>
+          )}
           {current.status === "confirmed" && (
             <Deadline start={current.start} t={t} l={l} />
           )}
@@ -188,18 +292,24 @@ export function History({
                 {r.name} · {r.email} · {current.id.slice(0, 8)}
               </span>
               <p>
-                {action === "cancel" &&
-                cancellationWindow(current.start, now) !== "open"
+                {unpaid
                   ? t(
-                      "Meno di 24 ore. La caparra potrebbe essere trattenuta.",
-                      "距预约不足 24 小时，定金可能不予退还。",
-                      "Less than 24h left. The deposit may be retained.",
+                      "L’orario verrà liberato.",
+                      "取消后时段立即释放。",
+                      "This will release the slot.",
                     )
-                  : t(
-                      "È previsto il rimborso della caparra.",
-                      "将退还定金。",
-                      "Your deposit will be refunded.",
-                    )}
+                  : action === "cancel" &&
+                      cancellationWindow(current.start, now) !== "open"
+                    ? t(
+                        "Meno di 24 ore. La caparra potrebbe essere trattenuta.",
+                        "距预约不足 24 小时，定金可能不予退还。",
+                        "Less than 24h left. The deposit may be retained.",
+                      )
+                    : t(
+                        "È previsto il rimborso della caparra.",
+                        "将退还定金。",
+                        "Your deposit will be refunded.",
+                      )}
               </p>
               <button
                 className="primary"

@@ -15,6 +15,13 @@
       "when": 1797356753410,
       "tag": "0001_brief_junta",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797439159855,
+      "tag": "0002_approval",
+      "breakpoints": true
     }
   ]
 }

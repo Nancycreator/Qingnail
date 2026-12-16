@@ -27,7 +27,10 @@ import { join, basename } from "node:path";
 function advance(id, finished = false) {
   const dir = process.env.QING_TEST_STATE;
   assert.ok(dir && basename(dir).startsWith("qing-test-"));
-  const [file] = globSync("**/*.sqlite", { cwd: dir });
+  const file = globSync("**/*.sqlite", { cwd: dir }).find((name) =>
+    /^[a-f0-9]{64}\.sqlite$/.test(basename(name)),
+  );
+  assert.ok(file);
   const db = new DatabaseSync(join(dir, file));
   try {
     assert.equal(
@@ -164,4 +167,15 @@ test("B-002: hold → merchant decision → separate payment → credit once at 
   assert.equal(await busy(), 1);
   assert.equal((await act("cancel", replacement)).order.status, "cancelled");
   assert.equal(await busy(), 0);
+});
+
+test("B-002: same-day deadlines stop before the visit and keep enough Checkout time", () => {
+  const now = 1000,
+    start = now + 60 * model.MIN;
+  assert.equal(
+    model.approvalDeadline({ live: true }, start, now),
+    start - 31 * model.MIN,
+  );
+  assert.equal(model.paymentDeadline(start, now), start);
+  assert.equal(model.approvalDeadline({ live: false }, start, now), start);
 });

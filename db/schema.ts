@@ -22,6 +22,8 @@ export const bookings = sqliteTable(
     status: text("status").notNull(),
     receipt: text("receipt").notNull(),
     payment: text("payment"),
+    checkout: text("checkout"),
+    mail: text("mail"),
     changed: integer("changed").notNull(),
     reason: text("reason"),
   },
