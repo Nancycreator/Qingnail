@@ -150,3 +150,25 @@ test("B-004: OCR keeps minimums, decimal commas and surcharges separate", async 
   assert.equal(parsePriceLine("Supplemento + €3"), null);
   assert.equal(parsePriceLine("Manicure $40"), null);
 });
+
+test("B-004: the 24-hour cancellation cutoff is inclusive and uses elapsed time", () => {
+  const start = Date.parse("2027-03-28T07:00:00Z");
+  assert.equal(model.cancellationWindow(start, start - model.DAY), "open");
+  assert.equal(model.cancellationWindow(start, start - model.DAY + 1), "late");
+  assert.equal(model.cancellationWindow(start, start), "past");
+});
+
+test("B-004: range limits and localized minimums stay consistent with the numeric price", () => {
+  assert.equal(model.rangeLimit({ price: 1250, quote: "€12,50–15" }), 1500);
+  assert.equal(model.validRange({ price: 1250, quote: "€12.5–12" }), false);
+  assert.equal(model.rangeLimit({ price: 1300, quote: "€12.5–15" }), undefined);
+  for (const [lang, prefix, suffix] of [
+    ["zh", "", " 起"],
+    ["it", "da ", ""],
+    ["en", "from ", ""],
+  ]) {
+    const fixed = model.money(1250, lang);
+    assert.equal(model.priceLabel(1250, false, lang), fixed);
+    assert.equal(model.priceLabel(1250, true, lang), prefix + fixed + suffix);
+  }
+});

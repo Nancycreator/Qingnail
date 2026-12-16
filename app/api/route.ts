@@ -16,7 +16,15 @@ import {
   type Row,
 } from "./store";
 
-import { slotsFor, DAY, ymd, policyVersion, MIN, withStaffHours } from "../model";
+import {
+  cancellationWindow,
+  slotsFor,
+  DAY,
+  ymd,
+  policyVersion,
+  MIN,
+  withStaffHours,
+} from "../model";
 import { checkout, ready, refund, suffix } from "./pay";
 export const dynamic = "force-dynamic";
 async function handle(req: Request, headers: Headers) {
@@ -40,13 +48,9 @@ async function handle(req: Request, headers: Headers) {
     if (op === "slots") return { busy, now: Date.now(), rev: s.revision };
     await throttle(req, "book", 10, 30 * MIN);
     requireThat(b.revision === s.revision, "conflict");
-    const items = display(s).services.filter((v) => b.items?.includes(v.id));
-    requireThat(
-      Array.isArray(b.items) &&
-        items.length &&
-        items.length === b.items.length &&
-        items.every((v) => !v.quote),
-    );
+    requireThat(Array.isArray(b.items) && b.items.length > 0);
+    const items = display(s).services.filter((v) => b.items.includes(v.id));
+    requireThat(items.length === b.items.length);
     const now = Date.now();
     const slot = slotsFor(s, items, b.date, b.staff, busy, now).find(
       (x) => x.ms === b.start && x.person.id === b.staff,
@@ -119,7 +123,9 @@ async function handle(req: Request, headers: Headers) {
       "state",
     );
     const status =
-      op === "withdraw" || row.start - now >= DAY ? "refunding" : "review";
+      op === "withdraw" || cancellationWindow(row.start, now) === "open"
+        ? "refunding"
+        : "review";
     const result = await sql(
       "UPDATE bookings SET status=?,reason=?,changed=? WHERE id=? AND status='confirmed'",
       status,

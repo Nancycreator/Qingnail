@@ -515,7 +515,19 @@ h1.long {
   letter-spacing: -0.025em;
   text-align: right;
 }
+.priceNote {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #774151;
+  background: #fff3f6;
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+.services > .priceNote {
+  margin-bottom: 14px;
+}
 .price small {
+  color: var(--accent);
   display: block;
   font-weight: 400;
   font-size: 0.8rem;
@@ -603,6 +615,9 @@ aside {
 .mini {
   font-size: 0.95rem;
   align-items: flex-start;
+}
+.mini b {
+  white-space: nowrap;
 }
 .mini span {
   flex: 1;

@@ -15,9 +15,12 @@ import {
   shopPath,
   serviceLabel,
   money,
+  priceLabel,
+  rangeLimit,
+  validRange,
   lc,
 } from "./model";
-import { api, errorText, Modal, Loading, demo } from "./ui";
+import { api, errorText, Modal, Loading, demo, Price } from "./ui";
 import { MerchantLogin } from "./merchant-login";
 import { status } from "./history";
 import { blank, scan, parseMenu } from "./ocr";
@@ -75,6 +78,15 @@ function Editor({
   l,
 }: { x: Service; change: (s: Service) => void; remove: () => void } & Props) {
   const patch = (v: Partial<Service>) => change({ ...x, ...v });
+  const upper = rangeLimit(x);
+  const setPrice = (price: number, max: number | undefined) => {
+    const quote = !x.quote
+      ? ""
+      : max === undefined
+        ? "da €" + price / 100
+        : "€" + price / 100 + "–" + max / 100;
+    patch({ price, quote });
+  };
   return (
     <details
       className="lineEdit"
@@ -87,15 +99,15 @@ function Editor({
           {serviceLabel(x, l) || t("Nuovo servizio", "新项目", "New service")}
         </span>{" "}
         <b className={x.quote.includes("?") ? "accent" : ""}>
-          {x.quote || money(x.price, l)} · {x.mins} min
+          <Price s={x} l={l} /> · {x.mins} min
         </b>
       </summary>
       {x.quote.includes("?") && (
         <p className="notice">
           {t(
-            "Importo da verificare. Correggi il prezzo e svuota il campo preventivo per attivare la prenotazione.",
-            "金额可疑，请校对并清空询价栏后再开放预约。",
-            "Check the amount. Correct the price and clear the quote field to enable booking.",
+            "Verifica il prezzo minimo e il tipo di prezzo prima di pubblicare.",
+            "识别金额待核对。请确认最低价与计价方式后再发布。",
+            "Check the minimum amount and pricing type before publishing.",
           )}
         </p>
       )}
@@ -129,15 +141,16 @@ function Editor({
           </select>
         </label>
         <label>
-          {t("Prezzo", "价格", "Price")} (€)
+          {x.quote
+            ? t("Prezzo minimo", "最低价", "Minimum price")
+            : t("Prezzo", "价格", "Price")}{" "}
+          (€)
           <input
             type="number"
             step=".01"
             min="2"
             defaultValue={x.price / 100}
-            onChange={(e) =>
-              patch({ price: Math.round(+e.target.value * 100) })
-            }
+            onChange={(e) => setPrice(Math.round(+e.target.value * 100), upper)}
           />
         </label>
         <label>
@@ -149,18 +162,42 @@ function Editor({
             onChange={(e) => patch({ mins: +e.target.value })}
           />
         </label>
-        <label className="wide">
-          {t(
-            "Solo preventivo · lascia vuoto per prenotare",
-            "仅询价 · 清空此栏即可按定价预约",
-            "Quote only · clear to enable booking",
-          )}
-          <input
-            value={x.quote}
-            maxLength={120}
-            onChange={(e) => patch({ quote: e.target.value })}
-          />
+        <label>
+          {t("Tipo di prezzo", "计价方式", "Pricing")}
+          <select
+            value={x.quote ? "from" : "fixed"}
+            onChange={(e) =>
+              patch({
+                quote: e.target.value === "fixed" ? "" : "da €" + x.price / 100,
+              })
+            }
+          >
+            <option value="fixed">{t("Fisso", "固定价", "Fixed price")}</option>
+            <option value="from">
+              {t("A partire da", "起价 · 到店面议", "Starting price")}
+            </option>
+          </select>
         </label>
+        {x.quote && (
+          <label>
+            {t("Massimo facoltativo", "区间上限（可选）", "Optional maximum")}{" "}
+            (€)
+            <input
+              type="number"
+              step=".01"
+              min={(x.price + 1) / 100}
+              defaultValue={upper === undefined ? "" : upper / 100}
+              onChange={(e) =>
+                setPrice(
+                  x.price,
+                  e.target.value === ""
+                    ? undefined
+                    : Math.round(+e.target.value * 100),
+                )
+              }
+            />
+          </label>
+        )}
         <label>
           {t("Immagine", "图片", "Image")}
           <div className="flex">
@@ -188,6 +225,25 @@ function Editor({
           </div>
         </label>
       </div>
+      {upper !== undefined && upper <= x.price ? (
+        <p role="alert" className="error">
+          {t(
+            "Il massimo deve superare il minimo.",
+            "区间上限须高于最低价。",
+            "The maximum must be higher than the minimum.",
+          )}
+        </p>
+      ) : (
+        x.quote && (
+          <p className="small">
+            {t(
+              "Prenotazione e caparra sul minimo. Concorda il prezzo finale con la persona in salone prima del servizio.",
+              "按最低价预约和计算定金，服务开始前与顾客当面确认最终价格。",
+              "Booking and deposit use the minimum. Agree on the final price in person before the service.",
+            )}
+          </p>
+        )
+      )}
       <div className="between">
         {x.note && (
           <span className="small">
@@ -380,7 +436,15 @@ function Importer({
               "Compare with the photo. Add any missing items manually.",
             )}
           </span>
-          <List rows={rows} update={update} l={l} t={t} />
+          <List
+            rows={rows}
+            update={(next) => {
+              update(next);
+              check(false);
+            }}
+            l={l}
+            t={t}
+          />
           <label className="checkbox">
             <input
               type="checkbox"
@@ -398,7 +462,10 @@ function Importer({
             disabled={
               !ok ||
               progress >= 0 ||
-              rows.some((r) => !r.it.trim() || r.price < 200 || r.mins < 5)
+              rows.some(
+                (r) =>
+                  !r.it.trim() || r.price < 200 || r.mins < 5 || !validRange(r),
+              )
             }
             onClick={() => done(rows)}
           >
@@ -821,9 +888,27 @@ export function Merchant({ l, t }: Props) {
                 </div>
                 <p>
                   {o.receipt.items.map((x) => serviceLabel(x, l)).join(" + ")} ·{" "}
-                  {money(o.receipt.total, l)} · 25%{" "}
-                  {money(o.receipt.deposit, l)}
+                  {priceLabel(
+                    o.receipt.total,
+                    o.receipt.items.some((x) => !!x.quote),
+                    l,
+                  )}{" "}
+                  · 25% {money(o.receipt.deposit, l)}
                 </p>
+                {o.receipt.items.some((x) => !!x.quote) && (
+                  <p className="priceNote">
+                    {t(
+                      "Concorda in salone il prezzo finale per",
+                      "到店后请当面确认以下项目的最终价格",
+                      "Agree on the final price in person for",
+                    )}{" "}
+                    ·{" "}
+                    {o.receipt.items
+                      .filter((x) => !!x.quote)
+                      .map((x) => serviceLabel(x, l))
+                      .join(", ")}
+                  </p>
+                )}
                 {o.mode !== "demo" && (
                   <p>
                     {o.receipt.name} · {o.receipt.phone} · {o.receipt.email}
@@ -1027,7 +1112,7 @@ export function Merchant({ l, t }: Props) {
             </span>
             <button
               className="primary"
-              disabled={pending}
+              disabled={pending || !s.services.every(validRange)}
               onClick={() => call("save", { data: s })}
             >
               <Check size={18} />
@@ -1061,7 +1146,12 @@ export function Merchant({ l, t }: Props) {
           />
           <button
             className="primary"
-            disabled={!added.it || added.price < 200}
+            disabled={
+              !added.it.trim() ||
+              added.price < 200 ||
+              added.mins < 5 ||
+              !validRange(added)
+            }
             onClick={() => {
               patch({ services: [added, ...s.services] });
               add(undefined);
