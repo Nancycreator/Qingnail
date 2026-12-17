@@ -55,6 +55,7 @@ import {
 import { seed } from "./seed";
 import { History, remember } from "./history";
 import { Customer } from "./customer";
+import { CalendarExample } from "./day-calendar";
 import { Merchant } from "./merchant";
 type Step = 0 | 1 | 2;
 export default function Page() {
@@ -70,6 +71,7 @@ export default function Page() {
     [now, setNow] = useState(0);
   const [panel, show] = useState(""),
     [business, admin] = useState(false),
+    [example, preview] = useState(false),
     [order, openOrder] = useState(""),
     [message, notify] = useState("");
   const [step, go] = useState<Step>(0),
@@ -184,6 +186,7 @@ export default function Page() {
     const params = new URLSearchParams(location.search),
       slug = params.get("s") || "qing-nail";
     if (params.has("merchant")) {
+      preview(params.get("preview") === "calendar");
       admin(true);
       return;
     }
@@ -388,7 +391,7 @@ export default function Page() {
     return (
       <>
         {header}
-        <Merchant l={l} t={t} />
+        {example ? <CalendarExample l={l} t={t} /> : <Merchant l={l} t={t} />}
       </>
     );
   const filtered = s.services.filter((x) =>
