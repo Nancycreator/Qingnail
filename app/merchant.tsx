@@ -638,6 +638,7 @@ type Account = {
   ready: boolean;
   suffix: string;
   anonymous?: boolean;
+  merchantMail?: boolean;
 };
 export function Merchant({ l, t }: Props) {
   const [account, set] = useState<Account>(),
@@ -807,6 +808,8 @@ export function Merchant({ l, t }: Props) {
         ) : (
           <MerchantLogin
             t={t}
+            l={l}
+            mail={account?.merchantMail}
             complete={async (registered) => {
               const a = await api("account");
               if (!a.shop) throw new Error("cookie");
@@ -1035,6 +1038,8 @@ export function Merchant({ l, t }: Props) {
         >
           <MerchantLogin
             t={t}
+            l={l}
+            mail={account?.merchantMail}
             current={account.user}
             complete={async () => {
               settings(false);

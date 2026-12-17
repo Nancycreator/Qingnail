@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { randomBytes } from "node:crypto";
-import { MIN, translate } from "../model";
+import { MIN, translate, type T } from "../model";
 import { db, sql, digest, requireThat, throttle } from "./store";
 import { makeVerifier } from "./password";
 import { publicOrigin } from "./notifications";
@@ -55,11 +55,28 @@ export async function sendLink(
   const subject = reset
     ? t("Reimposta la password", "重设密码", "Reset your password")
     : t("Verifica la tua email", "验证邮箱", "Verify your email");
+  try {
+    await deliverLink(email, token, ttl, t, subject, "/#account=");
+  } catch {
+    await sql("DELETE FROM customer_links WHERE hash=?", hash).run();
+    if (!reset) throw Error("mail");
+  }
+  return generic;
+}
+
+export async function deliverLink(
+  email: string,
+  token: string,
+  ttl: number,
+  t: T,
+  subject: string,
+  path: "/#account=" | "/?merchant=1#merchant-reset=",
+) {
   const text =
     subject +
     " · Qing Nail\n\n" +
     publicOrigin() +
-    "/#account=" +
+    path +
     token +
     "\n\n" +
     t(
@@ -71,28 +88,22 @@ export async function sendLink(
         ttl +
         " minutes. Ignore this email if you did not request it.",
     );
-  try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      redirect: "manual",
-      signal: AbortSignal.timeout(10000),
-      headers: {
-        Authorization: "Bearer " + config.RESEND_API_KEY,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from: config.QING_MAIL_FROM,
-        to: [email],
-        subject: "Qing Nail · " + subject,
-        text,
-      }),
-    });
-    requireThat(res.ok, "mail");
-  } catch {
-    await sql("DELETE FROM customer_links WHERE hash=?", hash).run();
-    if (!reset) throw Error("mail");
-  }
-  return generic;
+  const res = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    redirect: "manual",
+    signal: AbortSignal.timeout(10000),
+    headers: {
+      Authorization: "Bearer " + config.RESEND_API_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      from: config.QING_MAIL_FROM,
+      to: [email],
+      subject: "Qing Nail · " + subject,
+      text,
+    }),
+  });
+  requireThat(res.ok, "mail");
 }
 
 export async function finishLink(

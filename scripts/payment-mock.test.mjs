@@ -100,7 +100,7 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
       .run();
     await db
       .prepare(
-        "INSERT INTO merchants VALUES ('demo-owner','owner@example.test','-',0,1)",
+        "INSERT INTO merchants(owner,email,verifier,initial,version) VALUES ('demo-owner','owner@example.test','-',0,1)",
       )
       .run();
     const date = plusDay(ymd(now), 15 - weekday(ymd(now))),

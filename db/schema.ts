@@ -45,6 +45,7 @@ export const merchants = sqliteTable("merchants", {
   email: text("email").notNull().unique(),
   verifier: text("verifier").notNull(),
   initial: integer("initial").notNull(),
+  recoveryHash: text("recovery_hash"),
   version: integer("version").notNull(),
 });
 export const sessions = sqliteTable(
@@ -118,5 +119,19 @@ export const customerLinks = sqliteTable(
   (t) => [
     index("customer_link_email").on(t.email),
     index("customer_link_expiry").on(t.expires),
+  ],
+);
+
+export const merchantLinks = sqliteTable(
+  "merchant_links",
+  {
+    hash: text("hash").primaryKey(),
+    owner: text("owner").notNull(),
+    version: integer("version").notNull(),
+    expires: integer("expires").notNull(),
+  },
+  (t) => [
+    index("merchant_link_owner").on(t.owner),
+    index("merchant_link_expiry").on(t.expires),
   ],
 );

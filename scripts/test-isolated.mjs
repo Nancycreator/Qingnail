@@ -87,6 +87,7 @@ for (const suite of ["manual", "approval", "booking"]) {
           "scripts/google-calendar.test.mjs",
           "scripts/customer.test.mjs",
           "scripts/customer-mail.test.mjs",
+          "scripts/merchant-recovery.test.mjs",
           "scripts/simple.test.mjs",
         ],
         {
