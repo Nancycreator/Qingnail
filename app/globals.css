@@ -1485,3 +1485,11 @@ input[type="checkbox"] {
     padding: 9px;
   }
 }
+.recoveryCode {
+  text-align: center;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+  font-variant-numeric: tabular-nums;
+}

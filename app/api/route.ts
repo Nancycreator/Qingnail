@@ -1,3 +1,4 @@
+import { recoverMerchant, finishMerchant } from "./merchant-recovery";
 import { manualBook } from "./manual";
 import { begin, disconnect } from "./google/oauth";
 import { calendarInfo, syncCalendar } from "./google/sync";
@@ -49,6 +50,8 @@ async function handle(req: Request, headers: Headers) {
   const shop = typeof b.shop === "string" ? b.shop : "qing-nail";
   if (typeof op === "string" && op.startsWith("customer"))
     return customerAuth(req, headers, b);
+  if (op === "merchantRecover") return recoverMerchant(req, b);
+  if (op === "merchantFinish") return finishMerchant(req, b);
   if (op === "shop")
     return { shop: display(await profile(shop)), now: Date.now() };
   if (op === "slots" || op === "book") {

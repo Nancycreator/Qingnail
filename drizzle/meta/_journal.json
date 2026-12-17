@@ -43,6 +43,13 @@
       "when": 1797460331588,
       "tag": "0005_customer_links",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797541826339,
+      "tag": "0006_merchant_recovery",
+      "breakpoints": true
     }
   ]
 }

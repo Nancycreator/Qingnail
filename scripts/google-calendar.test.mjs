@@ -165,7 +165,7 @@ test("C-002: merchant OAuth → paid event → move in place → cancel, retries
         JSON.stringify({ ...shop, id }),
       );
       await run(
-        "INSERT INTO merchants VALUES (?,?,?,0,1)",
+        "INSERT INTO merchants(owner,email,verifier,initial,version) VALUES (?,?,?,0,1)",
         id,
         id + "@example.test",
         "-",

@@ -140,6 +140,8 @@ export async function api(op: string, data: object = {}) {
     sent?: boolean;
     customer?: { email: string } | null;
     anonymous?: boolean;
+    merchantMail?: boolean;
+    recoveryCode?: string;
     mustChange?: boolean;
     done?: boolean;
     user: string;

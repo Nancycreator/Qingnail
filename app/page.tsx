@@ -56,6 +56,7 @@ import { seed } from "./seed";
 import { History, remember } from "./history";
 import { Customer } from "./customer";
 import { CalendarExample } from "./day-calendar";
+import { MerchantLogin } from "./merchant-login";
 import { Merchant } from "./merchant";
 type Step = 0 | 1 | 2;
 export default function Page() {
@@ -71,6 +72,7 @@ export default function Page() {
     [now, setNow] = useState(0);
   const [panel, show] = useState(""),
     [business, admin] = useState(false),
+    [merchantToken, setMerchantToken] = useState(""),
     [example, preview] = useState(false),
     [order, openOrder] = useState(""),
     [message, notify] = useState("");
@@ -186,7 +188,11 @@ export default function Page() {
     const params = new URLSearchParams(location.search),
       slug = params.get("s") || "qing-nail";
     if (params.has("merchant")) {
-      preview(params.get("preview") === "calendar");
+      if (location.hash.startsWith("#merchant-reset=")) {
+        const proof = location.hash.slice("#merchant-reset=".length);
+        history.replaceState(history.state, "", "/?merchant=1");
+        setMerchantToken(/^[a-f0-9]{64}$/.test(proof) ? proof : "invalid");
+      } else preview(params.get("preview") === "calendar");
       admin(true);
       return;
     }
@@ -391,7 +397,22 @@ export default function Page() {
     return (
       <>
         {header}
-        {example ? <CalendarExample l={l} t={t} /> : <Merchant l={l} t={t} />}
+        {merchantToken ? (
+          <main className="container">
+            <MerchantLogin
+              l={l}
+              t={t}
+              token={merchantToken}
+              complete={async () => {
+                location.replace("/?merchant=1");
+              }}
+            />
+          </main>
+        ) : example ? (
+          <CalendarExample l={l} t={t} />
+        ) : (
+          <Merchant l={l} t={t} />
+        )}
       </>
     );
   const filtered = s.services.filter((x) =>
