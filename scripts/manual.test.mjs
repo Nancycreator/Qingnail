@@ -1,4 +1,5 @@
 import test from "node:test";
+import * as m from "../app/model.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import {
@@ -21,7 +22,6 @@ async function request(op, body = {}, cookie = "") {
   const header = res.headers.get("set-cookie");
   return { ...(await res.json()), header, cookie: header?.split(";")[0] };
 }
-import * as m from "../app/model.ts";
 
 test("E-007: Monday to Sunday in Rome, including both DST changes", () => {
   for (const sun of ["2027-03-28", "2027-10-31"]) {
@@ -151,6 +151,26 @@ test("E-007: manual confirmation, atomic occupancy, reschedule and cancellation 
     early: true,
     accept: true,
   };
+  // A customer cannot use a merchant-only source to bypass approval.
+  const online = await request("book", { ...web, start });
+  assert.equal(online.order.status, "awaiting_approval");
+  assert.equal(online.order.receipt.source, undefined);
+  assert.equal(online.order.receipt.deposit, web.deposit);
+  assert.equal((await add({ start })).error, "conflict");
+  assert.equal(
+    (
+      await request(
+        "manage",
+        { id: online.order.id, action: "cancelled" },
+        cookie,
+      )
+    ).error,
+    "state",
+  );
+  assert.equal(
+    (await request("cancel", { code: online.code })).order.status,
+    "cancelled",
+  );
   const race = await Promise.all([
     request("book", web),
     add({ source: "walkin" }),

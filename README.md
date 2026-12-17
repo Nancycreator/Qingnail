@@ -2,11 +2,11 @@
 
 **[打开 Booking Nail 简版试约站](https://booking-nail.pages.dev/) · [商家中心](https://booking-nail.pages.dev/?merchant=1)**
 
-E-006 · 商家登录后进入「预约管理 → 日历」，按天查看每位美甲师的排班和预约，点击预约打开详情。可切换列表搜索历史订单。顾客仍按整周空档选时间。
+E-007 · 商家登录后进入「预约管理 → 日历」，按日查看全店或按周查看单个美甲师。点击可用空档，选择到店或电话，填写称呼并选择服务。保存后直接确认，到店付款。顾客线上审批及定金流程保持不变。
 
-[查看三人日历示例](https://booking-nail.pages.dev/?merchant=1&preview=calendar) · 示例仅含虚构预约，无需登录。
+[试用周视图与手动添加](https://booking-nail.pages.dev/?merchant=1&preview=calendar&view=week) · [试用日视图](https://booking-nail.pages.dev/?merchant=1&preview=calendar) · 示例仅含虚构预约，刷新清空。登录后的试约店铺可保存试约，请使用虚构称呼，不录入真实客户资料。
 
-[下载本版源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/codex/e006-daily-calendar.zip) · [本版交接记录](docs/HANDOFF.md#e-006-商家日历)
+[下载本版源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/codex/e007-week-manual.zip) · [本版交接记录](docs/HANDOFF.md#e-007-周视图和手动预约)
 
 [外部站部署与账号说明](docs/EXTERNAL.md) · 此分支新增独立 Cloudflare 部署配置。下面的链接指向原 Sites 第 6 版。
 

@@ -1,3 +1,4 @@
+import { manualBook } from "./manual";
 import { begin, disconnect } from "./google/oauth";
 import { calendarInfo, syncCalendar } from "./google/sync";
 import { moveOptions, reschedule } from "./reschedule";
@@ -181,6 +182,7 @@ async function handle(req: Request, headers: Headers) {
       "logout",
       "reload",
       "save",
+      "manualBook",
       "manage",
       "moveOptions",
       "calendarConnect",
@@ -230,6 +232,10 @@ async function handle(req: Request, headers: Headers) {
     requireThat(saved.meta.changes, "conflict");
     s = updated;
   }
+  if (op === "manualBook") {
+    await throttle(req, "manual:" + s.id, 100, 30 * MIN);
+    await manualBook(s, b);
+  }
   if (op === "manage" || op === "moveOptions") {
     requireThat(s, "auth");
     const row = await sql(
@@ -252,19 +258,26 @@ async function handle(req: Request, headers: Headers) {
     } else if (action === "approve" || action === "reject") {
       await decide(row, action);
     } else {
-      const allowed: Record<string, string[]> = {
-        confirmed: ["completed", "review", "refunding"],
-        review: ["retained", "refunding"],
-        retained: ["refunding"],
-        refunding: ["refunding"],
-      };
+      const manual = !!view(row).receipt.source;
+      const allowed: Record<string, string[]> = manual
+        ? {
+            confirmed: ["completed", "cancelled", "no_show"],
+          }
+        : {
+            confirmed: ["completed", "review", "refunding"],
+            review: ["retained", "refunding"],
+            retained: ["refunding"],
+            refunding: ["refunding"],
+          };
       requireThat(
         allowed[row.status]?.includes(action) &&
-          (["completed", "review"].includes(action) ? row.start <= now : true),
+          (["completed", "review", "no_show"].includes(action)
+            ? row.start <= now
+            : true),
         "state",
       );
       const state =
-        action === "review"
+        action === "review" || action === "no_show"
           ? "no-show"
           : action === "refunding" && row.status === "confirmed"
             ? "salon"

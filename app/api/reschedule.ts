@@ -1,4 +1,4 @@
-import { type Shop, slotsFor, MIN } from "../model";
+import { type Shop, manualSlots, slotsFor, MIN } from "../model";
 import {
   blocking,
   occupied,
@@ -13,7 +13,7 @@ import { syncCalendar } from "./google/sync";
 export async function moveOptions(shop: Shop, row: Row, date: string) {
   validDay(date);
   requireThat(row.status === "confirmed" && row.start > Date.now(), "state");
-  const items = view(row).receipt.items;
+  const { items, source } = view(row).receipt;
   requireThat(
     items.every((item) =>
       shop.services.some((service) => service.id === item.id),
@@ -21,9 +21,14 @@ export async function moveOptions(shop: Shop, row: Row, date: string) {
     "conflict",
   );
   const busy = await occupied(shop, date, row.id, row.mode);
-  return slotsFor(shop, items, date, row.staff, busy, Date.now()).filter(
-    (slot) => slot.ms !== row.start,
-  );
+  return (source ? manualSlots : slotsFor)(
+    shop,
+    items,
+    date,
+    row.staff,
+    busy,
+    Date.now(),
+  ).filter((slot) => slot.ms !== row.start);
 }
 export async function reschedule(
   shop: Shop,
@@ -68,6 +73,6 @@ export async function reschedule(
     now,
   ).run();
   requireThat(changed.meta.changes, "conflict");
-  if (row.mode === "stripe")
+  if (row.mode === "stripe" && !view(row).receipt.source)
     await syncCalendar({ shop: shop.id, booking: row.id, manual: true });
 }

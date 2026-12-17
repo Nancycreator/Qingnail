@@ -215,11 +215,17 @@ export function Reschedule({
     <>
       <p>
         {o.receipt.person} ·{" "}
-        {t(
-          "Caparra invariata. Concorda il nuovo orario con il cliente.",
-          "已付定金不变。请先与顾客确认新时间。",
-          "The deposit stays the same. Agree the new time with the customer first.",
-        )}
+        {o.receipt.source
+          ? t(
+              "Concorda il nuovo orario con il cliente.",
+              "请先与顾客确认新时间。",
+              "Agree the new time with the customer first.",
+            )
+          : t(
+              "Caparra invariata. Concorda il nuovo orario con il cliente.",
+              "已付定金不变。请先与顾客确认新时间。",
+              "The deposit stays the same. Agree the new time with the customer first.",
+            )}
       </p>
       <label>
         {t("Nuova data", "新日期", "New date")} ·{" "}
