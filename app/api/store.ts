@@ -170,6 +170,7 @@ export async function occupied(
   d: string,
   exclude = "",
   mode = shop.live ? "stripe" : "demo",
+  span = 1,
 ) {
   const a = atRome(d, 0);
   const r = await sql(
@@ -179,7 +180,7 @@ export async function occupied(
     mode,
     exclude,
     a,
-    atRome(plusDay(d, 1), 0),
+    atRome(plusDay(d, span), 0),
     Date.now(),
   ).all<{ staff: string; start: number; end: number }>();
   return r.results;

@@ -303,3 +303,61 @@ export function approvalDeadline(shop: Shop, start: number, now: number) {
 export function awaiting(status: string) {
   return ["awaiting_approval", "awaiting_payment", "pending"].includes(status);
 }
+
+// A Rome calendar week can contain shorter or longer days. Never step by 24h.
+export function bookableWeek(
+  shop: Shop,
+  items: Service[],
+  first: string,
+  who: string,
+  busy: Busy[],
+  now: number,
+) {
+  const end = plusDay(ymd(now), 60);
+  const rows = [];
+  for (let i = 0; i < 7; i++) {
+    const date = plusDay(first, i);
+    if (date > end) break;
+    rows.push({ date, slots: slotsFor(shop, items, date, who, busy, now) });
+  }
+  return rows;
+}
+
+function searchable(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, "");
+}
+export function agendaRows(
+  all: Order[],
+  date: string,
+  staff: string,
+  term: string,
+) {
+  const q = searchable(term.trim().replace(/^#/, ""));
+  return all
+    .filter((o) => {
+      if ((staff && staff !== o.staff) || (date && ymd(o.start) !== date))
+        return false;
+      if (!q) return true;
+      const r = o.receipt;
+      return [
+        o.id,
+        r.person,
+        r.name,
+        r.email,
+        r.phone?.replace(/[().-]/g, ""),
+        ...r.items.flatMap((x) => [x.it, x.en, x.zh]),
+      ].some((v) => v && searchable(v).includes(q));
+    })
+    .sort(
+      (a, b) =>
+        Number(b.status === "awaiting_approval") -
+          Number(a.status === "awaiting_approval") ||
+        (a.status === "awaiting_approval"
+          ? a.expires - b.expires
+          : a.start - b.start),
+    );
+}

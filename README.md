@@ -2,11 +2,13 @@
 
 **[打开 Booking Nail 简版试约站](https://booking-nail.pages.dev/) · [商家中心](https://booking-nail.pages.dev/?merchant=1)**
 
-E-004 简版 · 选择服务、选择时间、确认提交。保留邮箱试约登录。
+E-005 · 顾客按整周空档选时间，商家按日期、员工和状态搜索预约。保留邮箱试约登录。
+
+[下载本版源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/codex/e005-availability-agenda.zip) · [本版交接记录](docs/HANDOFF.md#e-005-空档和商家日程)
 
 [外部站部署与账号说明](docs/EXTERNAL.md) · 此分支新增独立 Cloudflare 部署配置。下面的链接指向原 Sites 第 6 版。
 
-[顾客试约](https://qing-nail.nice-hippo-2646.chatgpt.site/) · [商家中心](https://qing-nail.nice-hippo-2646.chatgpt.site/?merchant=1) · [完整源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/codex/e001-external-email.zip)
+[顾客试约](https://qing-nail.nice-hippo-2646.chatgpt.site/) · [商家中心](https://qing-nail.nice-hippo-2646.chatgpt.site/?merchant=1) · [E-001 源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/codex/e001-external-email.zip)
 
 这是意大利 Rovigo 的美甲预约项目。第 5 版支持先提交申请占位，商家同意后由顾客模拟支付定金，再确认预约。€53 的订单定金为 €15，到店抵扣后还需支付 €38。顾客可按最低价直接预约起价与区间价项目，到店后当面确认最终价格，也可选员工和时间，商家可维护价目表和独立排班。第 6 版新增商家改期和 Google 主日历自动同步。线上试约不会真实扣款、发信或写入 Google 日历。连接配置与验收步骤见 [运维说明](GO-LIVE.md)。仓库是独立的协作副本，没有绑定线上数据库，也没有自动部署。
 

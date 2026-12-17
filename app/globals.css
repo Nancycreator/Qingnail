@@ -1326,3 +1326,162 @@ input[type="checkbox"] {
   .actions { gap: 9px; }
   .customerNav { display:none; }
 }
+
+/* Merchant agenda */
+.agendaFilters {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+}
+.agendaSearch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+.agendaSearch > * {
+  min-width: 0;
+}
+.agendaExtra {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.agendaExtra label {
+  min-width: 0;
+}
+.agendaSearch input,
+.agendaSearch button {
+  margin: 0;
+  min-height: 44px;
+}
+.agendaSearch button[aria-expanded="true"] {
+  background: var(--pale);
+}
+.trialLabel {
+  display: inline-block;
+  margin-left: 8px;
+  font-size: 0.77rem;
+  font-weight: 450;
+  letter-spacing: normal;
+  color: var(--muted);
+}
+.merchant .agendaFilters [hidden] {
+  display: none;
+}
+.agendaDates button:not(.link) {
+  border-radius: 11px;
+  font-size: 0.91rem;
+  padding: 9px 12px;
+}
+.agendaDates button[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 650;
+  background: var(--pale);
+}
+.agendaDates .link {
+  margin-left: auto;
+}
+.agendaStages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.agendaStages button {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-size: 0.88rem;
+  font-weight: 550;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 21px;
+}
+.agendaStages button[aria-pressed="true"] {
+  background: var(--dark);
+  color: white;
+  border-color: var(--dark);
+}
+.agendaStages b {
+  font-size: 0.83em;
+  opacity: 0.82;
+}
+.agendaStatus {
+  border-radius: 20px;
+  padding: 5px 10px;
+  font-size: 0.85rem;
+  font-weight: 550;
+  background: #f4efee;
+  color: var(--muted);
+}
+.agendaStatus.awaiting_approval {
+  color: #8e4214;
+  background: #fff0d6;
+}
+.agendaStatus.awaiting_payment,
+.agendaStatus.pending {
+  color: var(--dark);
+  background: var(--pale);
+}
+.agendaStatus.confirmed {
+  color: #225746;
+  background: #e6f4eb;
+}
+@media (max-width: 625px) {
+  .agendaSearch .outline {
+    padding-inline: 10px;
+    gap: 5px;
+  }
+  .agendaSearch input {
+    padding: 9px;
+  }
+  .merchant > .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .merchant > .tabs .chip {
+    flex-direction: column;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.15;
+    gap: 5px;
+    min-height: 60px;
+    border-radius: 12px;
+    padding: 7px 2px;
+    font-size: 0.73rem;
+  }
+  .dashboard .agendaFilters {
+    gap: 9px;
+  }
+  .agendaDates .link {
+    font-size: 0.77rem;
+  }
+  .merchant .agendaExtra {
+    grid-template-columns: 1fr;
+  }
+  .merchant.container {
+    margin-top: 20px;
+    gap: 14px;
+    width: 94%;
+  }
+  .merchant .dashboard {
+    padding: 14px;
+    gap: 12px;
+  }
+  .agendaDates,
+  .agendaStages {
+    gap: 5px;
+  }
+  .agendaDates button:not(.link) {
+    padding: 8px 9px;
+  }
+  .agendaStages {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .agendaStages button {
+    justify-content: space-between;
+    font-size: 0.8rem;
+    padding: 9px;
+  }
+}
