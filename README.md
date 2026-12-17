@@ -1,6 +1,8 @@
 # Qing Nail · 美甲预约系统
 
-**E-001 独立站分支 · 邮箱注册登录 · 仅供试约**
+**[打开 Booking Nail 简版试约站](https://booking-nail.pages.dev/) · [商家中心](https://booking-nail.pages.dev/?merchant=1)**
+
+E-004 简版 · 选择服务、选择时间、确认提交。保留邮箱试约登录。
 
 [外部站部署与账号说明](docs/EXTERNAL.md) · 此分支新增独立 Cloudflare 部署配置。下面的链接指向原 Sites 第 6 版。
 
