@@ -408,3 +408,108 @@
     font-size: 2rem;
   }
 }
+.dayHead.activeDay {
+  background: #f8e5e9;
+  color: var(--dark);
+}
+.weekDate {
+  font-weight: 650;
+  font-size: inherit;
+  color: inherit;
+  padding: 2px 3px;
+  border-radius: 6px;
+}
+.weekDate:hover {
+  text-decoration: underline;
+}
+.quickNew.primary {
+  font-size: 0.875rem;
+  min-height: 38px;
+  padding: 8px 14px;
+}
+.calendarHint {
+  color: var(--muted);
+}
+.freeSlot {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  z-index: 1;
+  display: grid;
+  place-content: center;
+  color: var(--dark);
+  padding: 0;
+  border-radius: 5px;
+  font-weight: 600;
+  font-size: 0.76rem;
+}
+.freeSlot span {
+  opacity: 0;
+}
+.freeSlot:is(:hover, :focus-visible) {
+  background: var(--pale);
+  outline: 1px dashed var(--accent);
+  outline-offset: -1px;
+}
+.freeSlot:is(:hover, :focus-visible) span {
+  opacity: 1;
+}
+.dayColumn .calEvent {
+  z-index: 2;
+}
+.dayColumn .nowLine {
+  z-index: 3;
+}
+.manualForm .viewSwitch button {
+  flex: 1;
+}
+.manualForm label {
+  min-width: 0;
+}
+.manualForm select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+.manualForm.stack {
+  gap: 12px;
+}
+.manualForm .notice.stack {
+  gap: 5px;
+}
+@media (max-width: 680px) {
+  .quickNew.primary {
+    padding: 8px 10px;
+    font-size: 0.8rem;
+  }
+}
+
+.calEvent.compact {
+  gap: 1px;
+  padding: 2px 5px;
+}
+.calEvent span svg {
+  vertical-align: -1px;
+}
+.weeklyGrid .calEvent {
+  padding-inline: 5px;
+  font-size: 0.765rem;
+}
+.weeklyGrid .calEvent.brief b {
+  font-size: 0.68rem;
+}
+.weeklyGrid .calEvent.brief {
+  gap: 3px;
+}
+.freeSlot {
+  scroll-margin: 72px 0 0 56px;
+}
+.dayColumn .shiftWindow {
+  background: #fbfaf9;
+}
+.dayColumn .freeSlot {
+  background: white;
+  z-index: 0;
+}
+.dayColumn .freeSlot:is(:hover, :focus-visible) {
+  background: var(--pale);
+}

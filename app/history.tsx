@@ -34,7 +34,10 @@ export function status(o: Order, t: T) {
       "Approved · Deposit due",
     ),
     rejected: t("Richiesta rifiutata", "商家已拒绝", "Request declined"),
-    cancelled: t("Richiesta annullata", "申请已取消", "Request cancelled"),
+    no_show: t("Assente", "未到店", "No-show"),
+    cancelled: o.receipt.source
+      ? t("Appuntamento annullato", "预约已取消", "Booking cancelled")
+      : t("Richiesta annullata", "申请已取消", "Request cancelled"),
     pending: t("Pagamento in attesa", "等待付款确认", "Payment pending"),
     expired: t("Scaduta", "已超时", "Expired"),
     confirmed: t("Prenotazione confermata", "预约已确认", "Booking confirmed"),

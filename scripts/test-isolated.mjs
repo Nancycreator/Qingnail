@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { once } from "node:events";
 
 const journal = JSON.parse(readFileSync("drizzle/meta/_journal.json", "utf8"));
-for (const approval of [true, false]) {
+for (const suite of ["manual", "approval", "booking"]) {
   const state = mkdtempSync(join(tmpdir(), "qing-test-"));
   const cli = "./node_modules/wrangler/bin/wrangler.js";
   const flags = [
@@ -72,7 +72,11 @@ for (const approval of [true, false]) {
       });
     });
     const env = { ...process.env, QING_TEST_PORT: String(port) };
-    if (approval) {
+    if (suite === "manual") {
+      run(["--test", "scripts/manual.test.mjs"], env);
+      continue;
+    }
+    if (suite === "approval") {
       run(
         [
           "--test",

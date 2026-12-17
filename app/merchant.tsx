@@ -28,6 +28,7 @@ import {
   Reschedule,
   type CalendarInfo,
 } from "./calendar-settings";
+import { sourceText } from "./manual-booking";
 import { DayCalendar } from "./day-calendar";
 import { MerchantLogin } from "./merchant-login";
 import { status } from "./history";
@@ -678,7 +679,7 @@ export function Merchant({ l, t }: Props) {
       }
       if (op === "manage" && "action" in body && body.action === "reschedule") {
         date("");
-        feedback("moved");
+        feedback(job?.o.receipt.source ? "manualMoved" : "moved");
         if ("start" in body && typeof body.start === "number")
           setCalendarDate(ymd(body.start));
       }
@@ -689,7 +690,7 @@ export function Merchant({ l, t }: Props) {
         return;
       }
       set(a);
-      if (op === "manage" || op === "reload") {
+      if (op === "manualBook" || op === "manage" || op === "reload") {
         act(undefined);
       } else draft(a.shop);
       success(op === "save");
@@ -700,6 +701,7 @@ export function Merchant({ l, t }: Props) {
         settings(false);
         act(undefined);
       }
+      if (op === "manualBook") throw e;
       err(errorText(e, t));
     } finally {
       wait(false);
@@ -900,7 +902,11 @@ export function Merchant({ l, t }: Props) {
       buttons.reschedule = t("Sposta", "改期", "Reschedule");
     if (o.status === "confirmed" && o.start <= Date.now()) {
       buttons.completed = t("Completata", "已到店完成", "Completed");
-      buttons.review = t("Assenza", "未到店", "No-show");
+      buttons[o.receipt.source ? "no_show" : "review"] = t(
+        "Assenza",
+        "未到店",
+        "No-show",
+      );
     }
     if (o.status === "review")
       buttons.retained = t(
@@ -908,7 +914,16 @@ export function Merchant({ l, t }: Props) {
         "核实后保留定金",
         "Retain after review",
       );
-    if (["confirmed", "refunding", "review", "retained"].includes(o.status))
+    if (o.receipt.source && o.status === "confirmed")
+      buttons.cancelled = t(
+        "Annulla appuntamento",
+        "取消预约",
+        "Cancel booking",
+      );
+    if (
+      !o.receipt.source &&
+      ["confirmed", "refunding", "review", "retained"].includes(o.status)
+    )
       buttons.refunding =
         o.status === "confirmed"
           ? t("Annulla e rimborsa", "取消并退款", "Cancel & refund")
@@ -946,7 +961,10 @@ export function Merchant({ l, t }: Props) {
           o.status !== "completed" && o.receipt.items.some((x) => !!x.quote),
           l,
         )}{" "}
-        · {t("Caparra", "定金", "Deposit")} {money(o.receipt.deposit, l)}
+        ·{" "}
+        {o.receipt.source
+          ? sourceText(o.receipt.source, t)
+          : t("Caparra", "定金", "Deposit") + " " + money(o.receipt.deposit, l)}
       </p>
       {["awaiting_approval", "awaiting_payment"].includes(o.status) && (
         <b>
@@ -958,7 +976,14 @@ export function Merchant({ l, t }: Props) {
       )}
       {["confirmed", "completed"].includes(o.status) && (
         <b>
-          {t("Saldo dopo la caparra", "抵扣后尾款", "Balance after credit")} ·{" "}
+          {o.receipt.source
+            ? t("Pagamento in salone", "到店付款", "Pay in salon")
+            : t(
+                "Saldo dopo la caparra",
+                "抵扣后尾款",
+                "Balance after credit",
+              )}{" "}
+          ·{" "}
           {priceLabel(
             (o.receipt.finalTotal ?? o.receipt.total) - o.receipt.deposit,
             o.status !== "completed" && o.receipt.items.some((x) => x.quote),
@@ -980,9 +1005,11 @@ export function Merchant({ l, t }: Props) {
             .join(", ")}
         </p>
       )}
-      {o.mode !== "demo" && (
+      {(o.mode !== "demo" || o.receipt.source) && (
         <p>
-          {o.receipt.name} · {o.receipt.phone} · {o.receipt.email}
+          {[o.receipt.name, o.receipt.phone, o.receipt.email]
+            .filter(Boolean)
+            .join(" · ")}
           <br />
           {o.receipt.notes}
         </p>
@@ -1077,6 +1104,15 @@ export function Merchant({ l, t }: Props) {
         </div>
         {tab === 0 && (
           <>
+            {notice === "manualMoved" && (
+              <div className="notice" role="status">
+                {t(
+                  "Appuntamento spostato.",
+                  "改期成功。",
+                  "Booking rescheduled.",
+                )}
+              </div>
+            )}
             {notice === "moved" && (
               <div className="notice" role="status">
                 {t(
@@ -1152,6 +1188,10 @@ export function Merchant({ l, t }: Props) {
                 date={calendarDate}
                 change={setCalendarDate}
                 select={(o) => setDetail(o.id)}
+                save={async (data) => {
+                  feedback("");
+                  await call("manualBook", data);
+                }}
                 t={t}
                 l={l}
               />
@@ -1594,7 +1634,9 @@ export function Merchant({ l, t }: Props) {
         <Modal title={job.verb} close={() => act(undefined)}>
           <p>
             {dateText(job.o.start, l)} · {job.o.receipt.name} ·{" "}
-            {money(job.o.receipt.deposit, l)}
+            {job.o.receipt.source
+              ? sourceText(job.o.receipt.source, t)
+              : money(job.o.receipt.deposit, l)}
           </p>
           {job.action === "reschedule" ? (
             <Reschedule
@@ -1604,6 +1646,14 @@ export function Merchant({ l, t }: Props) {
               pending={pending}
               submit={(data) => call("manage", data)}
             />
+          ) : job.action === "cancelled" || job.action === "no_show" ? (
+            <p>
+              {t(
+                "L’orario verrà liberato. Nessuna caparra da rimborsare.",
+                "该时段将释放，未收定金，无需退款。",
+                "This will release the time. No deposit to refund.",
+              )}
+            </p>
           ) : job.action === "approve" ? (
             <p>
               {t(

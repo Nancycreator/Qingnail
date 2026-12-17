@@ -90,6 +90,7 @@ export type Shop = {
 };
 export type Busy = { staff: string; start: number; end: number };
 export type Receipt = {
+  source?: "walkin" | "phone";
   items: Service[];
   person: string;
   name: string;
@@ -224,14 +225,14 @@ export const lengthFor = (person: Staff, items: Service[]) =>
   items.reduce((sum, s) => sum + (person.time[s.id] ?? s.mins), 0);
 export const capable = (person: Staff, items: Service[]) =>
   items.every((s) => person.time[s.id] !== 0);
-export const slotsFor = (
+function availableSlots(
   s: Shop,
   items: Service[],
   date: string,
   who: string,
   busy: Busy[],
-  now: number,
-) => {
+  earliest: number,
+) {
   type Slot = { ms: number; person: Staff; mins: number; label: string };
   const slots = new Map<number, Slot>();
   if (!items.length) return [];
@@ -251,8 +252,7 @@ export const slotsFor = (
     for (let i = open; i < close; i += 15) {
       if (local.missing(i)) continue;
       const ms = local.instant(i);
-      if (ms < now + 60 * MIN || ms + mins * MIN > end || slots.has(ms))
-        continue;
+      if (ms < earliest || ms + mins * MIN > end || slots.has(ms)) continue;
       if (
         busy.some(
           (b) =>
@@ -264,7 +264,30 @@ export const slotsFor = (
     }
   }
   return Array.from(slots.values()).sort((a, b) => a.ms - b.ms);
-};
+}
+export const slotsFor = (
+  shop: Shop,
+  items: Service[],
+  date: string,
+  staff: string,
+  busy: Busy[],
+  now: number,
+) => availableSlots(shop, items, date, staff, busy, now + 60 * MIN);
+
+// A walk-in may start in the active quarter of the staff shift, never an earlier one.
+export const manualSlots = (
+  shop: Shop,
+  items: Service[],
+  date: string,
+  staff: string,
+  busy: Busy[],
+  now: number,
+) => availableSlots(shop, items, date, staff, busy, now - 15 * MIN + 1);
+
+export function calendarWeek(date: string) {
+  const monday = plusDay(date, -((weekday(date) + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => plusDay(monday, i));
+}
 export const shopPath = (id: string) =>
   id === "qing-nail" ? "/" : "/?s=" + encodeURIComponent(id);
 export function law(n: number) {

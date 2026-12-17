@@ -225,11 +225,18 @@ export async function insert(
     mode = shop.live ? "stripe" : "demo",
     now = Date.now(),
     end = start + duration * MIN;
-  const status = shop.autoApprove ? "awaiting_payment" : "awaiting_approval";
-  const expires = shop.autoApprove
-    ? paymentDeadline(start, now)
-    : approvalDeadline(shop, start, now);
-  requireThat(expires > now, "conflict");
+  const manual = !!receipt.source;
+  const status = manual
+    ? "confirmed"
+    : shop.autoApprove
+      ? "awaiting_payment"
+      : "awaiting_approval";
+  const expires = manual
+    ? 0
+    : shop.autoApprove
+      ? paymentDeadline(start, now)
+      : approvalDeadline(shop, start, now);
+  requireThat(manual ? start > now - 15 * MIN : expires > now, "conflict");
   // SQLite serializes this entire check-and-insert, including overlapping services.
   const inserted = await sql(
     `INSERT INTO bookings(id,digest,shop,staff,start,end,created,expires,mode,status,receipt,changed,mail,customer)
@@ -247,7 +254,7 @@ export async function insert(
     status,
     JSON.stringify(receipt),
     now,
-    shop.live ? status : null,
+    shop.live && !manual ? status : null,
     customer,
     shop.id,
     mode,
