@@ -11,6 +11,8 @@ import {
   cats,
   clock,
   ymd,
+  plusDay,
+  agendaRows,
   dateText,
   shopPath,
   serviceLabel,
@@ -20,7 +22,7 @@ import {
   validRange,
   lc,
 } from "./model";
-import { api, errorText, Modal, Loading, demo, Price } from "./ui";
+import { api, errorText, Modal, Loading, Price } from "./ui";
 import {
   CalendarSettings,
   Reschedule,
@@ -45,6 +47,7 @@ import {
   ChevronRight,
   LogOut,
   Share2,
+  SlidersHorizontal,
 } from "lucide-react";
 type Props = { t: T; l: Lang };
 const toggle = <V,>(a: V[], v: V) =>
@@ -646,6 +649,9 @@ export function Merchant({ l, t }: Props) {
   const [importing, scanMenu] = useState(false),
     [filter, date] = useState(""),
     [by, who] = useState(""),
+    [moreFilters, expandFilters] = useState(false),
+    [term, search] = useState(""),
+    [stage, selectStage] = useState(""),
     [amount, setAmount] = useState(0),
     [job, act] = useState<{ o: Order; action: string; verb: string }>(),
     [added, add] = useState<Service>();
@@ -811,17 +817,52 @@ export function Merchant({ l, t }: Props) {
     draft({ ...s!, ...v });
     success(false);
   }
-  const orders = account.orders.filter(
-    (o) => (!by || o.staff === by) && (!filter || ymd(o.start) === filter),
-  );
-  const waiting = orders.filter((o) => o.status === "awaiting_approval");
-  orders.sort(
-    (a, b) =>
-      Number(b.status === "awaiting_approval") -
-        Number(a.status === "awaiting_approval") ||
-      (a.status === "awaiting_approval"
-        ? a.expires - b.expires
-        : a.start - b.start),
+  const today = ymd(Date.now());
+  const tomorrow = plusDay(today, 1);
+  const matching = agendaRows(account.orders, filter, by, term);
+  const stages = [
+    { key: "", title: t("Tutte", "全部", "All") },
+    {
+      key: "awaiting_approval",
+      title: t("Da approvare", "待审批", "For approval"),
+    },
+    { key: "awaiting_payment", title: t("Da pagare", "待付款", "Payment due") },
+    { key: "confirmed", title: t("Confermate", "已确认", "Confirmed") },
+    { key: "completed", title: t("Completate", "已完成", "Completed") },
+    { key: "other", title: t("Altre", "其他", "Other") },
+  ];
+  const buckets = stages.map(({ key, title }) => ({
+    key,
+    title,
+    rows: matching.filter((o) => {
+      if (!key) return true;
+      if (key === "other")
+        return ![
+          "awaiting_approval",
+          "pending",
+          "awaiting_payment",
+          "confirmed",
+          "completed",
+        ].includes(o.status);
+      return (
+        o.status === key ||
+        (key === "awaiting_payment" && o.status === "pending")
+      );
+    }),
+  }));
+  const orders = buckets.find((b) => b.key === stage)?.rows || matching;
+  const filtered = !!(term || by || filter || stage);
+  const clearFilters = () => {
+    date("");
+    who("");
+    search("");
+    selectStage("");
+    expandFilters(false);
+  };
+  const searchLabel = t(
+    "Nome, telefono, email, servizio o codice",
+    "搜索姓名、电话、邮箱、服务或订单号",
+    "Name, phone, email, service or booking ID",
   );
   const actions = (o: Order) => {
     const buttons: Record<string, string> = {};
@@ -915,12 +956,22 @@ export function Merchant({ l, t }: Props) {
       <div className="dashboard stack">
         <div className="between wrap">
           <h3>
-            {labels[tab]} {tab === 1 ? "· " + s.services.length : ""}
+            {labels[tab]}{" "}
+            {tab === 0 && !s.live && (
+              <small className="trialLabel">
+                {t(
+                  "Prova · Nessun addebito",
+                  "试约 · 不扣款",
+                  "Trial · No charge",
+                )}
+              </small>
+            )}{" "}
+            {tab === 1 ? "· " + s.services.length : ""}
           </h3>
           {tab === 0 && (
             <button
               className="round"
-              aria-label="Refresh"
+              aria-label={t("Aggiorna", "刷新", "Refresh")}
               disabled={pending}
               onClick={() => call("reload")}
             >
@@ -936,7 +987,6 @@ export function Merchant({ l, t }: Props) {
         </div>
         {tab === 0 && (
           <>
-            {!s.live && <div className="notice">{demo(t)}</div>}
             {notice === "moved" && (
               <div className="notice" role="status">
                 {t(
@@ -964,41 +1014,111 @@ export function Merchant({ l, t }: Props) {
                     account.calendar.pending}
               </button>
             )}
-            <div className="fields">
-              <input
-                type="date"
-                value={filter}
-                onChange={(e) => date(e.target.value)}
-              />
-              <select value={by} onChange={(e) => who(e.target.value)}>
-                <option value="">
-                  {t("Tutto il team", "全部员工", "All staff")}
-                </option>
-                {s.team.map((p) => (
-                  <option value={p.id} key={p.id}>
-                    {p.name}
-                  </option>
+            <div className="agendaFilters">
+              <div className="agendaSearch">
+                <input
+                  type="search"
+                  value={term}
+                  onChange={(e) => search(e.target.value)}
+                  aria-label={searchLabel}
+                  placeholder={t(
+                    "Cerca prenotazioni",
+                    "搜索预约",
+                    "Search bookings",
+                  )}
+                />
+                <button
+                  className="outline"
+                  aria-expanded={moreFilters}
+                  aria-controls="agendaOptions"
+                  onClick={() => expandFilters(!moreFilters)}
+                >
+                  <SlidersHorizontal size={16} />{" "}
+                  {t("Filtri", "筛选", "Filters")}
+                  {by || filter ? " •" : ""}
+                </button>{" "}
+              </div>
+              <div className="flex wrap agendaDates">
+                <button aria-pressed={!filter} onClick={() => date("")}>
+                  {t("Tutte le date", "全部日期", "All dates")}
+                </button>
+                <button
+                  aria-pressed={filter === today}
+                  onClick={() => date(today)}
+                >
+                  {t("Oggi", "今天", "Today")}
+                </button>
+                <button
+                  aria-pressed={filter === tomorrow}
+                  onClick={() => date(tomorrow)}
+                >
+                  {t("Domani", "明天", "Tomorrow")}
+                </button>
+                {filter && filter !== today && filter !== tomorrow && (
+                  <small>{filter}</small>
+                )}
+                {by && <small>{s.team.find((p) => p.id === by)?.name}</small>}
+                {filtered && (
+                  <button className="link" onClick={clearFilters}>
+                    {t("Azzera filtri", "清空筛选", "Clear filters")}
+                  </button>
+                )}
+              </div>
+              <div id="agendaOptions" hidden={!moreFilters}>
+                <div className="agendaExtra">
+                  <label>
+                    {t("Data", "日期", "Date")}{" "}
+                    <input
+                      type="date"
+                      value={filter}
+                      aria-label={t("Data", "日期", "Date")}
+                      onChange={(e) => date(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {t("Professionista", "美甲师", "Professional")}{" "}
+                    <select
+                      aria-label={t("Professionista", "美甲师", "Professional")}
+                      value={by}
+                      onChange={(e) => who(e.target.value)}
+                    >
+                      <option value="">
+                        {t("Tutto il team", "全部员工", "All staff")}
+                      </option>
+                      {s.team.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+              <div className="agendaStages">
+                {buckets.map(({ key, rows, title }) => (
+                  <button
+                    key={key}
+                    aria-pressed={key === stage}
+                    onClick={() => selectStage(key)}
+                  >
+                    {title} <b>{rows.length}</b>
+                  </button>
                 ))}
-              </select>
-              <button
-                className="outline"
-                onClick={() => {
-                  date("");
-                  who("");
-                }}
-              >
-                {t("Tutte le date", "全部日期", "All dates")}
-              </button>
+              </div>
             </div>
-            {waiting.length > 0 && (
-              <b className="accent">
-                {t("Da approvare", "待审批", "Needs approval")} ·{" "}
-                {waiting.length}
-              </b>
-            )}
             {!orders.length && (
-              <p className="muted">
-                {t("Nessuna prenotazione.", "暂无预约。", "No appointments.")}
+              <p className="muted" role="status">
+                {filtered
+                  ? t(
+                      "Nessuna corrispondenza. Prova a cambiare i filtri.",
+                      "没有匹配的订单，请更改筛选条件。",
+                      "No matches. Try changing the filters.",
+                    )
+                  : t(
+                      "Nessuna prenotazione.",
+                      "暂无预约。",
+                      "No appointments.",
+                    )}
               </p>
             )}
             {orders.map((o) => (
@@ -1008,7 +1128,9 @@ export function Merchant({ l, t }: Props) {
                     {dateText(o.start, l)} · {o.receipt.person} ·{" "}
                     {(o.end - o.start) / 60000} min
                   </b>
-                  <span className="accent">{status(o, t)}</span>
+                  <span className={"agendaStatus " + o.status}>
+                    {status(o, t)}
+                  </span>
                 </div>
                 <p>
                   {o.receipt.items.map((x) => serviceLabel(x, l)).join(" + ")} ·{" "}

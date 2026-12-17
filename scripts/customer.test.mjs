@@ -177,12 +177,25 @@ test("E-002: customer login, approval, deposit, reschedule, early refund and rel
   const { order } = await request("book", body, customer);
   assert.equal(order.status, "awaiting_approval");
   assert.equal(order.receipt.deposit, 1500);
-  const weekQuery={shop:shop.id,date:plusDay(date,-6),span:7};
-  const week=await request("slots",weekQuery);
-  assert.deepEqual(week.busy,[{staff:order.staff,start:order.start,end:order.end}]);
-  assert.deepEqual((await request("slots",{...weekQuery,span:6})).busy,[]);
-  for(const span of [0,8,2.5,"7"]) assert.equal((await request("slots",{...weekQuery,span})).error,"invalid");
-  assert.equal((await request("slots",{...weekQuery,date:plusDay(ymd(now),60)})).error,"invalid");
+  const weekQuery = { shop: shop.id, date: plusDay(date, -6), span: 7 };
+  const week = await request("slots", weekQuery);
+  assert.deepEqual(week.busy, [
+    { staff: order.staff, start: order.start, end: order.end },
+  ]);
+  assert.deepEqual(
+    (await request("slots", { ...weekQuery, span: 6 })).busy,
+    [],
+  );
+  for (const span of [0, 8, 2.5, "7"])
+    assert.equal(
+      (await request("slots", { ...weekQuery, span })).error,
+      "invalid",
+    );
+  assert.equal(
+    (await request("slots", { ...weekQuery, date: plusDay(ymd(now), 60) }))
+      .error,
+    "invalid",
+  );
   const { id } = order;
   const act = (op) => request(op, { id }, customer);
   assert.equal((await act("pay")).error, "state");
@@ -227,28 +240,54 @@ test("E-002: customer login, approval, deposit, reschedule, early refund and rel
 
 test("E-005: a week skips occupied days, covers Rome DST and stops at day 60", async () => {
   const { bookableWeek, atRome } = await import("../app/model.ts");
-  const service = {id:"gel",mins:30};
-  const team = [{id:"g",days:[0,1,2,3,4,5,6],time:{},away:[]}];
-  const shop = {team,open:540,close:570};
-  for (const date of ["2027-03-27","2027-10-30"]) {
-    const now=atRome(date,360);
-    const busy=[{staff:"g",start:atRome(date,540),end:atRome(date,570)}];
-    const week=bookableWeek(shop,[service],date,"g",busy,now);
-    assert.equal(week.length,7);
-    assert.equal(week[0].slots.length,0);
-    assert.equal(week.find(d=>d.slots.length).date,plusDay(date,1));
-    assert.equal(week[1].slots[0].label,"09:00");
-    assert.equal(bookableWeek(shop,[service],plusDay(date,56),"g",[],now).length,5);
+  const service = { id: "gel", mins: 30 };
+  const team = [{ id: "g", days: [0, 1, 2, 3, 4, 5, 6], time: {}, away: [] }];
+  const shop = { team, open: 540, close: 570 };
+  for (const date of ["2027-03-27", "2027-10-30"]) {
+    const now = atRome(date, 360);
+    const busy = [
+      { staff: "g", start: atRome(date, 540), end: atRome(date, 570) },
+    ];
+    const week = bookableWeek(shop, [service], date, "g", busy, now);
+    assert.equal(week.length, 7);
+    assert.equal(week[0].slots.length, 0);
+    assert.equal(week.find((d) => d.slots.length).date, plusDay(date, 1));
+    assert.equal(week[1].slots[0].label, "09:00");
+    assert.equal(
+      bookableWeek(shop, [service], plusDay(date, 56), "g", [], now).length,
+      5,
+    );
   }
 });
 
-test("E-005: agenda combines Rome date, staff and text, prioritizes expiring decisions",async()=>{
-  const {agendaRows}=await import("../app/model.ts");
-  const a={id:"AA910",staff:"g",start:Date.parse("2027-06-01T22:30Z"),expires:200,status:"awaiting_approval",receipt:{name:"Élisa",phone:"+39 333 123",email:"a@example.test",items:[{it:"Manicure",zh:"手部",en:"Manicure"}]}};
-  const orders=[{...a,status:"confirmed",id:"Y"},a,{...a,id:"B",expires:100},{...a,staff:"j"},{...a,start:a.start-3600000}];
-  for(const term of ["elisa","333123","手部","manicure","@example"]){
-    assert.deepEqual(agendaRows(orders,"2027-06-02","g",term).map(o=>o.id),["B","AA910","Y"]);
+test("E-005: agenda combines Rome date, staff and text, prioritizes expiring decisions", async () => {
+  const { agendaRows } = await import("../app/model.ts");
+  const a = {
+    id: "AA910",
+    staff: "g",
+    start: Date.parse("2027-06-01T22:30Z"),
+    expires: 200,
+    status: "awaiting_approval",
+    receipt: {
+      name: "Élisa",
+      phone: "+39 333 123",
+      email: "a@example.test",
+      items: [{ it: "Manicure", zh: "手部", en: "Manicure" }],
+    },
+  };
+  const orders = [
+    { ...a, status: "confirmed", id: "Y" },
+    a,
+    { ...a, id: "B", expires: 100 },
+    { ...a, staff: "j" },
+    { ...a, start: a.start - 3600000 },
+  ];
+  for (const term of ["elisa", "333123", "手部", "manicure", "@example"]) {
+    assert.deepEqual(
+      agendaRows(orders, "2027-06-02", "g", term).map((o) => o.id),
+      ["B", "AA910", "Y"],
+    );
   }
-  assert.equal(agendaRows([a],"","","#aa91").length,1);
-  assert.equal(orders[0].id,"Y");
+  assert.equal(agendaRows([a], "", "", "#aa91").length, 1);
+  assert.equal(orders[0].id, "Y");
 });

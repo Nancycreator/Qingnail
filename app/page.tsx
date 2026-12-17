@@ -2,6 +2,7 @@
 import React, { useEffect, useState, useRef } from "react";
 import {
   Clock3,
+  RefreshCw,
   MapPin,
   CalendarDays,
   Search,
@@ -23,6 +24,8 @@ import {
   dateText,
   plusDay,
   firstScheduledDay,
+  bookableWeek,
+  MIN,
   priceLabel,
   atRome,
   cats,
@@ -75,7 +78,9 @@ export default function Page() {
     [finding, search] = useState(false),
     [selected, select] = useState<string[]>([]);
   const [who, prefer] = useState(""),
-    [date, day] = useState(""),
+    [requestedDay, day] = useState(""),
+    [period, periodSelect] = useState(0),
+    [refresh, refetch] = useState(0),
     [week, from] = useState(0),
     [busy, taken] = useState<Busy[] | null>(null),
     [start, pick] = useState(0),
@@ -97,8 +102,31 @@ export default function Page() {
   const today = now ? ymd(now) : "",
     labels = cats(t),
     choices = s.team.filter((p) => capable(p, items)),
-    slots = busy && date ? slotsFor(s, items, date, who, busy, now) : [],
+    first = today ? plusDay(today, week) : "",
+    days =
+      busy && first && step
+        ? bookableWeek(s, items, first, who, busy, now)
+        : [],
+    active =
+      days.find((d) => d.date === requestedDay && d.slots.length) ||
+      days.find((d) => d.slots.length),
+    date = active?.date || first,
+    slots = active?.slots || [],
     slot = slots.find((x) => x.ms === start);
+  const periods = [
+    t("Mattina", "上午", "Morning"),
+    t("Pomeriggio", "下午", "Afternoon"),
+    t("Sera", "傍晚", "Evening"),
+  ]
+    .map((label, i) => ({
+      label,
+      index: i,
+      slots: slots.filter(
+        (x) => (x.label < "12:00" ? 0 : x.label < "17:00" ? 1 : 2) === i,
+      ),
+    }))
+    .filter((p) => p.slots.length);
+  const showing = periods.find((p) => p.index === period) || periods[0];
   const durationText = (
     items: Service[],
     person = slot?.person || s.team.find((p) => p.id === who),
@@ -137,6 +165,8 @@ export default function Page() {
     area = t("Area business", "商家中心", "Business"),
     summary = t("La tua prenotazione", "预约详情", "Your booking");
   const toggleItem = (x: Service) => {
+    if (selected.length === 1 && selected[0] === x.id && panel === "bag")
+      close();
     select(
       selected.includes(x.id)
         ? selected.filter((v) => v !== x.id)
@@ -148,7 +178,7 @@ export default function Page() {
   function chooseDay(d: string) {
     day(d);
     pick(0);
-    taken(null);
+    periodSelect(0);
   }
   useEffect(() => {
     const params = new URLSearchParams(location.search),
@@ -197,11 +227,11 @@ export default function Page() {
       });
   }, []);
   useEffect(() => {
-    if (step !== 1 || !date) return;
+    if (step !== 1 || !first) return;
     let valid = true;
     err("");
     taken(null);
-    api("slots", { shop: id, date })
+    api("slots", { shop: id, date: first, span: Math.min(7, 61 - week) })
       .then((r) => {
         if (valid) {
           if (r.rev !== s.revision) {
@@ -218,7 +248,7 @@ export default function Page() {
     return () => {
       valid = false;
     };
-  }, [date, step, id, s.revision]);
+  }, [first, week, step, id, s.revision, refresh]);
   useEffect(() => {
     if (message) {
       const timer = setTimeout(() => notify(""), 2700);
@@ -228,7 +258,8 @@ export default function Page() {
   const scheduled = (d: string, person = who) =>
     slotsFor(s, items, d, person, [], now).length > 0;
   function startTimes() {
-    if (!date || !scheduled(date)) {
+    taken(null);
+    if (!requestedDay || requestedDay < today || !scheduled(requestedDay)) {
       const d = firstScheduledDay(today, 60, scheduled);
       chooseDay(d);
       from(
@@ -264,13 +295,28 @@ export default function Page() {
       go(0);
       select([]);
       prefer("");
+      from(0);
+      taken(null);
+      query("");
+      search(false);
       day("");
       pick(0);
       agree(false);
       consent(false);
       edit({ name: "", phone: "", email: account, notes: "" });
     } catch (e) {
-      err((e as Error).message);
+      if ((e as Error).message === "conflict") {
+        pick(0);
+        taken(null);
+        jump(1);
+        notify(
+          t(
+            "Orario non più disponibile. Scegline un altro.",
+            "该时间已不可约，请重新选择。",
+            "That time is unavailable. Choose another slot.",
+          ),
+        );
+      } else err((e as Error).message);
     } finally {
       save(false);
     }
@@ -425,13 +471,19 @@ export default function Page() {
     </div>
   );
   const btnFav = t("Preferiti", "收藏", "Favourite");
-  const setWeek = (n: number, person = who) => {
+  function setWeek(n: number) {
     from(n);
-    const d = firstScheduledDay(plusDay(today, n), Math.min(6, 60 - n), (day) =>
-      scheduled(day, person),
-    );
-    if (d !== date) chooseDay(d);
-  };
+    taken(null);
+    chooseDay("");
+  }
+  function refreshSlots() {
+    taken(null);
+    pick(0);
+    day(date);
+    refetch((x) => x + 1);
+  }
+  const shortDate = (d: string) =>
+    dateText(atRome(d, 720), l, { day: "numeric", month: "short" });
   return (
     <>
       {header}
@@ -595,7 +647,8 @@ export default function Page() {
                       const id = e.target.value;
                       prefer(id);
                       pick(0);
-                      if (!scheduled(date, id)) setWeek(week, id);
+                      periodSelect(0);
+                      day(date);
                     }}
                   >
                     <option value="">{all}</option>
@@ -608,18 +661,29 @@ export default function Page() {
                 </label>
                 <div className="between">
                   <h3>
-                    {dateText(atRome(date, 720), l, {
-                      month: "long",
-                      year: "numeric",
-                    })}
+                    {shortDate(first)} –{" "}
+                    {shortDate(plusDay(first, Math.min(6, 60 - week)))}
                   </h3>
                   <div className="flex">
+                    {week !== 0 && (
+                      <button className="link" onClick={() => setWeek(0)}>
+                        {t("Oggi", "今天", "Today")}
+                      </button>
+                    )}
                     {[week - 7, week + 7].map((n) => (
                       <button
                         key={n}
                         className="round"
                         disabled={n < 0 || n > 60}
-                        aria-label={n < week ? "Previous" : "Next"}
+                        aria-label={
+                          n < week
+                            ? t(
+                                "Settimana precedente",
+                                "上一周",
+                                "Previous week",
+                              )
+                            : t("Settimana successiva", "下一周", "Next week")
+                        }
                         onClick={() => setWeek(n)}
                       >
                         {n < week ? <ChevronLeft /> : <ChevronRight />}
@@ -627,52 +691,131 @@ export default function Page() {
                     ))}
                   </div>
                 </div>
-                <div className="week">
-                  {Array.from({ length: 7 }, (_, i) => {
-                    const d = plusDay(today, week + i);
-                    return (
-                      <button
-                        key={i}
-                        className={date === d ? "on" : ""}
-                        disabled={week + i > 60 || !scheduled(d)}
-                        onClick={() => {
-                          if (d !== date) chooseDay(d);
-                        }}
-                      >
-                        <small>
-                          {dateText(atRome(d, 720), l, { weekday: "short" })}
-                        </small>
-                        <b>{+d.slice(8)}</b>
-                      </button>
-                    );
-                  })}
-                </div>
-                <h3>
-                  {t("Orari disponibili", "可预约时间", "Available times")}{" "}
-                  <small> · {t("Roma", "罗马时间", "Rome")}</small>
-                </h3>
                 {busy === null ? (
                   !error && <Loading />
-                ) : slots.length ? (
-                  <div className="times">
-                    {slots.map((x) => (
-                      <button
-                        key={x.ms}
-                        className={start === x.ms ? "on" : ""}
-                        onClick={() => pick(x.ms)}
-                      >
-                        {x.label}
-                      </button>
-                    ))}
-                  </div>
                 ) : (
-                  <p>
-                    {t(
-                      "Nessun orario disponibile. Prova un altro giorno.",
-                      "当天无可用时间，请选择其他日期。",
-                      "No times available. Try another date.",
+                  <>
+                    <div className="week weekSlots">
+                      {days.map((d) => {
+                        const count = d.slots.length;
+                        return (
+                          <button
+                            key={d.date}
+                            disabled={!count}
+                            aria-pressed={active?.date === d.date}
+                            aria-label={
+                              shortDate(d.date) +
+                              " · " +
+                              count +
+                              " " +
+                              t("orari", "个空档", "times")
+                            }
+                            className={active?.date === d.date ? "on" : ""}
+                            onClick={() => {
+                              if (date !== d.date) chooseDay(d.date);
+                            }}
+                          >
+                            <small>
+                              {dateText(atRome(d.date, 720), l, {
+                                weekday: "short",
+                              })}
+                            </small>
+                            <b>{Number(d.date.slice(8))}</b>
+                            <span>{count || "—"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="between slotHeading">
+                      <h3>
+                        {slots.length}{" "}
+                        {t(
+                          slots.length === 1 ? "orario libero" : "orari liberi",
+                          "个可约时间",
+                          slots.length === 1
+                            ? "time available"
+                            : "times available",
+                        )}{" "}
+                        <small> · {t("Roma", "罗马时间", "Rome")}</small>
+                      </h3>
+                      <button
+                        className="round"
+                        aria-label={t(
+                          "Aggiorna orari",
+                          "刷新空档",
+                          "Refresh times",
+                        )}
+                        onClick={refreshSlots}
+                      >
+                        <RefreshCw size={17} />
+                      </button>
+                    </div>
+                    {showing ? (
+                      <>
+                        {periods.length > 1 && (
+                          <div className="periods">
+                            {periods.map((p) => (
+                              <button
+                                key={p.index}
+                                aria-pressed={p === showing}
+                                onClick={() => {
+                                  if (p !== showing) {
+                                    periodSelect(p.index);
+                                    pick(0);
+                                  }
+                                }}
+                              >
+                                {p.label} <small>{p.slots.length}</small>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <div className="times">
+                          {showing.slots.map((x) => (
+                            <button
+                              key={x.ms}
+                              aria-pressed={start === x.ms}
+                              className={start === x.ms ? "on" : ""}
+                              onClick={() => pick(x.ms)}
+                            >
+                              {x.label}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <div className="notice stack" role="status">
+                        {t(
+                          "Nessuna disponibilità in questi giorni.",
+                          "这几天暂无空档。",
+                          "No openings on these dates.",
+                        )}
+                        {who && (
+                          <button
+                            className="link"
+                            onClick={() => {
+                              prefer("");
+                              chooseDay("");
+                            }}
+                          >
+                            {all}
+                          </button>
+                        )}
+                        {week + 7 <= 60 && (
+                          <button
+                            className="outline"
+                            onClick={() => setWeek(week + 7)}
+                          >
+                            {t(
+                              "Vedi la prossima settimana",
+                              "查看下一周",
+                              "See next week",
+                            )}
+                          </button>
+                        )}
+                      </div>
                     )}
-                  </p>
+                  </>
                 )}
               </div>
             )}
@@ -686,6 +829,17 @@ export default function Page() {
                 }}
               >
                 <div className="recap stack">
+                  <div className="between">
+                    <strong>{summary}</strong>
+                    <button
+                      className="link"
+                      type="button"
+                      onClick={() => jump(0)}
+                      disabled={saving}
+                    >
+                      {t("Modifica servizi", "修改服务", "Edit services")}
+                    </button>
+                  </div>
                   {mini}
                   <Deadline start={start} l={l} t={t} />
                 </div>
@@ -702,6 +856,7 @@ export default function Page() {
                   <button
                     type="button"
                     className="link"
+                    disabled={saving}
                     onClick={() => showCustomer()}
                   >
                     {t(
@@ -889,7 +1044,19 @@ export default function Page() {
               items.some((x) => !!x.quote),
               l,
             )}
-            <small>{durationText(items)}</small>
+            <small aria-live="polite">
+              {step === 1 && slot
+                ? shortDate(date) +
+                  " · " +
+                  slot.label +
+                  "–" +
+                  dateText(slot.ms + slot.mins * MIN, l, {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                    hourCycle: "h23",
+                  })
+                : durationText(items)}
+            </small>
           </button>
           {nextButton}
         </div>

@@ -118,3 +118,12 @@ Qing Nail 已有可交互的三语预约试约站。顾客与商家可在演示�
 app/page.tsx、app/simple.css 将选服务、选时间和确认改为单栏。无空购物栏，选择后显示合计，第三步直接勾选并提交。保留原价格、试约、商家审批和账号逻辑。无数据库迁移。首屏测试先在旧版复现，再验证修复。30 项隔离测试、预约脚本、类型检查、构建通过。在隔离环境按 390px 宽度实际提交到待审批。公网只读检查通过。
 
 Cloudflare Pages 入口复用原站，保留原 Workers 网址供旧订单及回退使用。不同域名不共享登录 Cookie 和游客本机查询码。详见 EXTERNAL.md。请协作者审查手机导航、跨域转接和三语确认页。
+
+## E-005 空档和商家日程
+
+2026-12-17 · Codex · 基于 E-004。参考 [Easy!Appointments 的日期和可约时间](https://easyappointments.org/documentation/booking-and-managing-appointments/) 与 [Fresha 的日历筛选](https://www.fresha.com/help-center/knowledge-base/calendar/101436-filter-your-calendar)，沿用本项目三语界面、独立排班、预约申请和付款规则。未引入第三方预约代码。
+
+- app/api/route.ts 和 store.ts 为 slots 增加可选 span，默认一天，最多七天，不能越过罗马当天起第 60 天。只返回同店同模式的占用起止时间及员工标识。下单仍用单日最新占用和原子防重。
+- app/model.ts、page.tsx 和 simple.css 按服务组合与员工计算每一天的开始时间数量。数量不代表可同时预约的人数。切换周、刷新或返回选时页重新查询。上午到 12 点前，下午到 17 点前，之后为晚间。用餐、休假及例外时段以现有排班能力为准。
+- app/merchant.tsx 和 globals.css 提供组合筛选，计数基于当前日期、员工和搜索范围。搜索在已登录商家的已加载记录内完成，不写入网址。待审批以最早到期优先。请复核团队排班、临界日期、移动端导航和状态分组。
+- 先运行 scripts/customer.test.mjs 中的新增用例复现，再通过类型检查、构建、32 项自动化测试、预约脚本和 Wrangler 预检。隔离站手机宽度下验证分类、选时、待审批、订单号、状态查询和重置。无新增数据库迁移、付费功能或生产密钥。回退可恢复 E-004 的 Worker 和页面。实际支付、发信及第三方日历仍未启用。

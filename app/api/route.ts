@@ -26,6 +26,7 @@ import {
   slotsFor,
   DAY,
   ymd,
+  plusDay,
   policyVersion,
   MIN,
   withStaffHours,
@@ -52,7 +53,10 @@ async function handle(req: Request, headers: Headers) {
   if (op === "slots" || op === "book") {
     const s = await profile(shop);
     validDay(b.date);
-    const busy = await occupied(s, b.date);
+    const span = op === "slots" && b.span !== undefined ? b.span : 1;
+    requireThat(Number.isInteger(span) && span >= 1 && span <= 7);
+    if (span > 1) validDay(plusDay(b.date, span - 1));
+    const busy = await occupied(s, b.date, "", undefined, span);
     if (op === "slots") return { busy, now: Date.now(), rev: s.revision };
     await throttle(req, "book", 10, 30 * MIN);
     requireThat(b.revision === s.revision, "conflict");

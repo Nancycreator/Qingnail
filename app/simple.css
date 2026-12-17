@@ -348,12 +348,133 @@ main.simple {
     width: 6px;
   }
 }
-.simple .preferred {flex-direction:row}
-@media (max-width:670px) {
+.simple .preferred {
+  flex-direction: row;
+}
+@media (max-width: 670px) {
   .simple .step0 .intro {
-    background-image:linear-gradient(90deg,#faeae7,rgba(253,238,235,.84) 41%,transparent 77%),url("/qing.webp");
+    background-image:
+      linear-gradient(
+        90deg,
+        #faeae7,
+        rgba(253, 238, 235, 0.84) 41%,
+        transparent 77%
+      ),
+      url("/qing.webp");
   }
-  .simple .address {text-shadow:0 0 5px white}
-  .simple .tabs {mask-image:linear-gradient(to left,transparent,#000 13px)}
-  .simple .tabs::after {content:"";flex:none;width:1px}
+  .simple .address {
+    text-shadow: 0 0 5px white;
+  }
+  .simple .tabs {
+    mask-image: linear-gradient(to left, transparent, #000 13px);
+  }
+  .simple .tabs::after {
+    content: "";
+    flex: none;
+    width: 1px;
+  }
+}
+
+.simple .step1 .space {
+  gap: 16px;
+}
+.weekSlots button span {
+  font-size: 0.73rem;
+  line-height: 1.55;
+  border-radius: 20px;
+  min-width: 2.1em;
+  background: var(--pale);
+  color: var(--dark);
+}
+.weekSlots .on span {
+  background: #ffffff30;
+  color: white;
+}
+.weekSlots button:disabled {
+  text-decoration: none;
+}
+.weekSlots button:disabled span {
+  background: none;
+}
+.periods {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #f6eeec;
+}
+.periods button {
+  flex: 1;
+  font-size: 0.95rem;
+  min-height: 40px;
+  border-radius: 11px;
+  font-weight: 550;
+}
+.periods button[aria-pressed="true"] {
+  color: var(--accent);
+  background: white;
+  box-shadow: 0 1px 5px #58233212;
+}
+.periods small {
+  font-size: 0.8em;
+  color: inherit;
+  opacity: 0.8;
+}
+.simple .times button {
+  min-height: 46px;
+  border-radius: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.simple .times button.on {
+  font-weight: 650;
+}
+.simple .slotHeading {
+  margin-bottom: -7px;
+}
+@media (max-width: 670px) {
+  .simple .weekSlots {
+    gap: 5px;
+  }
+  .simple .weekSlots button {
+    padding: 9px 0;
+  }
+  .simple .periods button {
+    font-size: 0.81rem;
+  }
+  .simple .times {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .simple .step1 h3 {
+    font-size: 1.03rem;
+  }
+  .simple .step1 .round {
+    height: 36px;
+    width: 36px;
+  }
+  .simple .step1 .space {
+    gap: 13px;
+  }
+  .simple .categoryRow {
+    align-items: flex-start;
+    margin-top: 12px;
+  }
+  .simple .categoryRow .tabs {
+    flex-wrap: wrap;
+    gap: 0 15px;
+    mask-image: none;
+  }
+  .simple .categoryRow .tabs:after {
+    display: none;
+  }
+  .simple .categoryRow .chip {
+    min-height: 36px;
+    padding: 7px 0;
+    font-size: 0.86rem;
+  }
+  .simple .categoryRow .find {
+    margin: 0;
+    width: 35px;
+    height: 36px;
+  }
 }
