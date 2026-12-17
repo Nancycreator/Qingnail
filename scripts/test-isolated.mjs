@@ -92,7 +92,7 @@ for (const approval of [true, false]) {
       );
       continue;
     }
-    run(["--test", "scripts/b001.test.mjs", "scripts/b004.test.mjs"], env);
+    run(["--test", "scripts/b001.test.mjs", "scripts/b004.test.mjs", "scripts/day-plan.test.mjs"], env);
     run(["scripts/booking-test.mjs"], env);
   } finally {
     if (server && server.exitCode === null && server.signalCode === null) {
