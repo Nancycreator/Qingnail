@@ -83,6 +83,7 @@ for (const approval of [true, false]) {
           "scripts/google-calendar.test.mjs",
           "scripts/customer.test.mjs",
           "scripts/customer-mail.test.mjs",
+          "scripts/simple.test.mjs",
         ],
         {
           ...env,

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./simple.css";
 export const metadata: Metadata = {
   title: "Qing Nail · Prenotazioni",
   description:

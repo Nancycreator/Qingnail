@@ -10,13 +10,9 @@ import {
   ChevronLeft,
   ChevronRight,
   UserRound,
-  Store,
   Share2,
   Heart,
-  ShieldCheck,
   X,
-  Menu,
-  CalendarCheck2,
 } from "lucide-react";
 import {
   type Shop,
@@ -25,7 +21,6 @@ import {
   DAY,
   ymd,
   dateText,
-  lc,
   plusDay,
   firstScheduledDay,
   priceLabel,
@@ -44,16 +39,12 @@ import {
   api,
   Bill,
   Deadline,
-  EmptyArt,
   Flower,
   Modal,
   Loading,
   Policy,
   Info,
   Price,
-  hours,
-  mapUrl,
-  free,
   demo,
   errorText,
   useLanguage,
@@ -77,8 +68,7 @@ export default function Page() {
   const [panel, show] = useState(""),
     [business, admin] = useState(false),
     [order, openOrder] = useState(""),
-    [message, notify] = useState(""),
-    [menu, toggle] = useState(false);
+    [message, notify] = useState("");
   const [step, go] = useState<Step>(0),
     [cat, category] = useState(0),
     [q, query] = useState(""),
@@ -133,8 +123,10 @@ export default function Page() {
   };
   function jump(next: Step) {
     err("");
+    agree(false);
+    consent(false);
     go(next);
-    toggle(false);
+
     requestAnimationFrame(() =>
       section.current?.scrollIntoView({ block: "start", behavior: "smooth" }),
     );
@@ -247,7 +239,7 @@ export default function Page() {
     jump(1);
   }
   async function confirm() {
-    if (!slot || saving) return;
+    if (!slot || saving || !check || (start - now < 14 * DAY && !early)) return;
     save(true);
     err("");
     try {
@@ -298,7 +290,6 @@ export default function Page() {
     }
   }
   function showCustomer(back = "") {
-    toggle(false);
     returnTo(back);
     show("customer");
   }
@@ -306,76 +297,42 @@ export default function Page() {
     ? t("Profilo", "我的账号", "Account")
     : t("Accedi", "登录", "Sign in");
   const header = (
-    <header>
+    <header className={business ? "" : "simpleHeader"}>
       <div className="container nav">
         <a href={shopPath(id)} className="logo">
           <Flower />
-          {s.name}
+          <span>{s.name}</span>
         </a>
-        {!business && (
-          <nav className={menu ? "visible" : ""}>
-            <button className="active" onClick={() => jump(0)}>
-              {book}
-            </button>
-            <button
-              onClick={() => {
-                openOrder("");
-                show("history");
-                toggle(false);
-              }}
-            >
-              {my}
-            </button>
-            <button
-              onClick={() => {
-                show("about");
-                toggle(false);
-              }}
-            >
-              {about}
-            </button>
-            <button className="mobileOnly" onClick={() => showCustomer()}>
-              {account
-                ? accountLabel
-                : t(
-                    "Accedi o registrati",
-                    "登录 / 注册",
-                    "Sign in or register",
-                  )}
-            </button>
-            <a className="mobileOnly" href="/?merchant=1">
-              {area}
-            </a>
-          </nav>
-        )}
         <div className="flex actions">
+          {business ? (
+            <a className="outline" href={shopPath(id)}>
+              {book}
+            </a>
+          ) : (
+            <>
+              <button
+                className="flex"
+                title={my}
+                aria-label={my}
+                onClick={() => {
+                  openOrder("");
+                  show("history");
+                }}
+              >
+                <CalendarDays size={19} />
+                <span>{my}</span>
+              </button>
+              <button
+                className="flex"
+                aria-label={accountLabel}
+                onClick={() => showCustomer()}
+              >
+                <UserRound size={19} />
+                <span>{accountLabel}</span>
+              </button>
+            </>
+          )}
           {picker}
-          {!business && (
-            <button
-              className="link flex customerNav"
-              aria-label={accountLabel}
-              onClick={() => showCustomer()}
-            >
-              <UserRound size={20} />
-              <span>{accountLabel}</span>
-            </button>
-          )}
-          <a
-            className="outline business"
-            href={business ? shopPath(id) : "/?merchant=1"}
-          >
-            {business ? <CalendarDays size={18} /> : <Store size={18} />}
-            {business ? book : area}
-          </a>
-          {!business && (
-            <button
-              className="bare mobileOnly"
-              onClick={() => toggle(!menu)}
-              aria-label="Menu"
-            >
-              {menu ? <X /> : <Menu />}
-            </button>
-          )}
         </div>
       </div>
     </header>
@@ -399,27 +356,26 @@ export default function Page() {
   const title = [
     t("Scegli i servizi", "选择服务", "Choose services"),
     t("Scegli data e ora", "选择日期和时间", "Choose date & time"),
-    t("I tuoi dati", "联系信息", "Your details"),
+    t("Conferma la richiesta", "确认预约申请", "Review your request"),
   ];
-  const guestTitle = t("Conferma i dettagli", "确认预约信息", "Review booking");
-  const next = t("Continua", "继续", "Continue"),
-    all = t(
-      "Prima disponibilità",
-      "不指定，优先有空的美甲师",
-      "First available",
-    );
+  const all = t(
+    "Prima disponibilità",
+    "优先安排有空的美甲师",
+    "First available",
+  );
   const nextButton = (
     <button
-      key={step}
-      className="primary full"
+      className="primary"
+      type="button"
       disabled={
         !loaded || !items.length || (step === 1 && !slot) || !choices.length
       }
-      type={step === 2 ? "submit" : "button"}
-      form={step === 2 ? "contacts" : undefined}
-      onClick={step === 2 ? undefined : step === 0 ? startTimes : () => jump(2)}
+      onClick={step === 0 ? startTimes : () => jump(2)}
     >
-      {step === 2 ? guestTitle : next}
+      {step === 0
+        ? t("Scegli orario", "选择时间", "Choose time")
+        : t("Continua", "继续", "Continue")}{" "}
+      <ChevronRight size={17} />
     </button>
   );
   const mini = (
@@ -428,7 +384,7 @@ export default function Page() {
         <div key={x.id} className="between mini">
           <span>{serviceLabel(x, l)}</span>
           <b>{priceLabel(x.price, !!x.quote, l)}</b>
-          {!step && panel !== "review" && (
+          {!step && (
             <button
               className="bare muted"
               onClick={() => toggleItem(x)}
@@ -479,91 +435,81 @@ export default function Page() {
   return (
     <>
       {header}
-      <main className="container">
-        {step === 0 && (
-          <section className="hero">
-            <div className="heroInfo">
-              <div className="eyebrow">
-                <span /> NAIL & BEAUTY STUDIO
-              </div>
-              <h1 className={s.name.length > 12 ? "long" : ""}>{s.name}</h1>
-              {s.address && (
-                <a
-                  href={mapUrl(s)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex"
-                >
-                  <MapPin />
-                  {s.address}
-                </a>
-              )}
-              <button className="bare flex" onClick={() => show("about")}>
-                <Clock3 />
-                {hours(s, l)}
-              </button>
-            </div>
-            <div className="heroTools flex">
-              <button
-                className="round"
-                onClick={share}
-                aria-label={t("Condividi", "分享", "Share")}
-              >
-                <Share2 size={19} />
-              </button>
-              <button
-                className="round"
-                aria-pressed={fav}
-                aria-label={btnFav}
-                onClick={() => {
-                  heart(!fav);
-                  localStorage.setItem("heart-" + id, fav ? "no" : "yes");
-                  notify(
-                    fav
-                      ? t("Rimosso dai preferiti", "已取消收藏", "Removed")
-                      : t(
-                          "Salvato su questo dispositivo",
-                          "已保存至本设备",
-                          "Saved on this device",
-                        ),
-                  );
-                }}
-              >
-                <Heart fill={fav ? "currentColor" : "none"} size={20} />
-              </button>
-            </div>
-          </section>
-        )}
-        <div className={"booking step" + step} ref={section}>
-          <section className="services">
+      <main className="container simple">
+        <div className={"flow step" + step} ref={section}>
+          <div className="intro">
             {step > 0 && (
               <button
-                className="link flex back"
+                className="flex bare"
+                disabled={saving}
                 onClick={() => jump(step === 2 ? 1 : 0)}
               >
-                <ChevronLeft size={17} />
-                {title[step - 1]}
+                <ChevronLeft size={16} />
+                {t("Indietro", "返回", "Back")}
               </button>
             )}
-            <div className="between heading">
-              <h2>{title[step]}</h2>
-              {step === 0 ? (
-                <button
-                  className="round find"
-                  aria-label="Search"
-                  onClick={() => {
-                    search(!finding);
-                    query("");
-                  }}
+            <div className="progress">
+              {[
+                t("Servizi", "服务", "Services"),
+                t("Orario", "时间", "Time"),
+                t("Conferma", "确认", "Confirm"),
+              ].map((v, i) => (
+                <span
+                  key={i}
+                  aria-current={i === step ? "step" : undefined}
+                  className={i <= step ? "reached" : ""}
                 >
-                  {finding ? <X /> : <Search />}
-                </button>
-              ) : (
-                <span className="muted">{step + 1} / 3</span>
-              )}
+                  {v}
+                </span>
+              ))}
             </div>
+            <h1>{title[step]}</h1>
+            {step === 0 && (
+              <button
+                className="flex bare address"
+                onClick={() => show("about")}
+              >
+                <MapPin size={16} />
+                {s.address || about}
+                <ChevronRight size={14} />
+              </button>
+            )}
+          </div>
+          <section className="services">
             {step === 0 && (
               <>
+                <div className="categoryRow">
+                  <div className="tabs">
+                    {labels.map(
+                      (v, i) =>
+                        s.services.some((x) => x.cat === i) && (
+                          <button
+                            key={i}
+                            aria-pressed={i === cat && !q}
+                            className={"chip " + (i === cat && !q ? "on" : "")}
+                            onClick={() => {
+                              category(i);
+                              query("");
+                            }}
+                          >
+                            {v}
+                          </button>
+                        ),
+                    )}
+                  </div>
+
+                  <button
+                    className="round find"
+                    type="button"
+                    aria-label={t("Cerca", "搜索", "Search")}
+                    onClick={() => {
+                      search(!finding);
+                      query("");
+                    }}
+                  >
+                    {finding ? <X /> : <Search />}
+                  </button>
+                </div>
                 {finding && (
                   <input
                     autoFocus
@@ -576,33 +522,6 @@ export default function Page() {
                     )}
                     onChange={(e) => query(e.target.value)}
                   />
-                )}
-                <div className="tabs">
-                  {labels.map(
-                    (v, i) =>
-                      s.services.some((x) => x.cat === i) && (
-                        <button
-                          key={i}
-                          className={"chip " + (i === cat && !q ? "on" : "")}
-                          onClick={() => {
-                            category(i);
-                            query("");
-                          }}
-                        >
-                          {v}
-                        </button>
-                      ),
-                  )}
-                </div>
-
-                {filtered.some((x) => x.quote) && (
-                  <p className="priceNote">
-                    {t(
-                      "Per i prezzi variabili prenoti al minimo indicato. Concordi il prezzo finale di persona in salone prima del servizio.",
-                      "起价和区间价项目可按最低价直接预约。请到店与商家当面确认价格后再接受服务。",
-                      "For variable prices, book at the minimum shown. Agree on the final price in person at the salon before the service starts.",
-                    )}
-                  </p>
                 )}
                 {filtered.map((x) => {
                   const on = selected.includes(x.id);
@@ -620,10 +539,7 @@ export default function Page() {
                       />
                       <span className="detail">
                         <strong>{serviceLabel(x, l)}</strong>
-                        <span className="flex muted">
-                          <Clock3 size={15} />
-                          {durationText([x])}
-                        </span>
+                        <span className="flex muted">{durationText([x])}</span>
                       </span>
                       <span className="price">
                         <Price s={x} l={l} />
@@ -639,6 +555,15 @@ export default function Page() {
                     </button>
                   );
                 })}
+                {filtered.some((x) => x.quote) && (
+                  <p className="priceNote">
+                    {t(
+                      "Per i prezzi variabili prenoti al minimo indicato. Concordi il prezzo finale di persona in salone prima del servizio.",
+                      "起价和区间价项目可按最低价直接预约。请到店与商家当面确认价格后再接受服务。",
+                      "For variable prices, book at the minimum shown. Agree on the final price in person at the salon before the service starts.",
+                    )}
+                  </p>
+                )}
                 {!filtered.length && (
                   <p className="muted">
                     {t(
@@ -662,30 +587,25 @@ export default function Page() {
             )}
             {step === 1 && (
               <div className="stack space">
-                {!s.live && <div className="notice">{demo(t)}</div>}
-                <h3>{t("Professionista", "选择美甲师", "Professional")}</h3>
-                <div className="team">
-                  {[null, ...choices].map((p) => (
-                    <button
-                      key={p?.id || "any"}
-                      onClick={() => {
-                        const id = p?.id || "";
-                        prefer(id);
-                        pick(0);
-                        if (!scheduled(date, id)) setWeek(week, id);
-                      }}
-                      className={
-                        "person " + (who === (p?.id || "") ? "chosen" : "")
-                      }
-                    >
-                      <span className="avatar">
-                        {p ? p.name.slice(0, 1) : <CalendarCheck2 size={22} />}
-                      </span>
-                      {p?.name || all}
-                      <small>{p ? duration(lengthFor(p, items), t) : ""}</small>
-                    </button>
-                  ))}
-                </div>
+                <label className="preferred">
+                  {t("Professionista", "美甲师", "Professional")}
+                  <select
+                    value={who}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      prefer(id);
+                      pick(0);
+                      if (!scheduled(date, id)) setWeek(week, id);
+                    }}
+                  >
+                    <option value="">{all}</option>
+                    {choices.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {duration(lengthFor(p, items), t)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <div className="between">
                   <h3>
                     {dateText(atRome(date, 720), l, {
@@ -762,9 +682,18 @@ export default function Page() {
                 className="stack space"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  show("review");
+                  confirm();
                 }}
               >
+                <div className="recap stack">
+                  {mini}
+                  <Deadline start={start} l={l} t={t} />
+                </div>
+                {s.live && (
+                  <small>
+                    {s.name} · {s.address} · {s.legal} · {s.email} · {s.phone}
+                  </small>
+                )}
                 {account ? (
                   <small>
                     {t("Account", "当前账号", "Account")} · {account}
@@ -816,47 +745,108 @@ export default function Page() {
                     ))}
                   </>
                 )}
-                <label>
-                  {t(
-                    "Richieste extra (facoltative)",
-                    "额外需求备注（可选）",
-                    "Special requests (optional)",
-                  )}
-                  <textarea
-                    maxLength={500}
-                    placeholder={t(
-                      "Es. french, nail art…",
-                      "例如法式、彩绘…",
-                      "E.g. nail art…",
+                {s.live && (
+                  <label>
+                    {t(
+                      "Note (facoltative)",
+                      "备注（可选）",
+                      "Notes (optional)",
                     )}
-                    value={contact.notes}
-                    onChange={(e) =>
-                      edit({ ...contact, notes: e.target.value })
-                    }
-                  />
-                </label>
-                <div className="small">
-                  {!s.live && (
-                    <p>
+                    <textarea
+                      maxLength={500}
+                      value={contact.notes}
+                      onChange={(e) =>
+                        edit({ ...contact, notes: e.target.value })
+                      }
+                    />
+                    <small>
                       {t(
-                        "Nella prova le note non vengono salvate.",
-                        "试约备注仅供预览，不会保存。",
-                        "Trial notes are previewed only and are not saved.",
+                        "Concorda gli extra in salone. Non inserire dati sanitari.",
+                        "额外服务到店面议，请勿填写健康信息。",
+                        "Agree on extras in person. Avoid health information.",
                       )}
-                    </p>
-                  )}
-                  {t(
-                    "Concorda gli extra di persona in salone prima del servizio. Non inserire dati sanitari.",
-                    "额外服务到店当面确认后收费。请勿填写健康信息。",
-                    "Agree on any extras in person before the service. Avoid health information.",
-                  )}
-                </div>
+                    </small>
+                  </label>
+                )}
                 {s.live && (
                   <details>
                     <summary>Privacy · {s.legal}</summary>
                     <p>{s.privacy}</p>
                   </details>
                 )}
+                <div className="notice">
+                  <b>
+                    {s.autoApprove
+                      ? t(
+                          "Approvazione automatica",
+                          "自动通过申请",
+                          "Automatic approval",
+                        )
+                      : t(
+                          `Tempo massimo di risposta · ${s.approvalHours ?? 12} ore`,
+                          `商家审批时限最长为 ${s.approvalHours ?? 12} 小时`,
+                          `Maximum review time · ${s.approvalHours ?? 12} hours`,
+                        )}
+                  </b>
+                  <p>
+                    {t(
+                      "L’invio blocca l’orario senza addebiti. Dopo l’approvazione paga da «Le mie prenotazioni» entro 2 ore e prima dell’appuntamento. Alla scadenza l’orario si libera.",
+                      "提交申请只保留时段，不扣款。通过后请在 2 小时内、预约开始前到「我的预约」支付定金，超时自动释放时段。",
+                      "Submitting holds your slot at no charge. After approval, pay in My bookings within 2 hours and before your visit. Expired holds are released.",
+                    )}
+                  </p>
+                </div>
+                <details>
+                  <summary>
+                    {t(
+                      "Condizioni di prenotazione",
+                      "查看预约和取消条款",
+                      "Booking terms",
+                    )}
+                  </summary>
+                  <Policy t={t} />
+                </details>
+                <label className="checkbox">
+                  <input
+                    type="checkbox"
+                    checked={check}
+                    onChange={(e) => agree(e.target.checked)}
+                  />
+                  {t(
+                    "Accetto le condizioni di prenotazione e cancellazione.",
+                    "我同意预约和取消条款。",
+                    "I agree to the booking and cancellation terms.",
+                  )}
+                </label>
+                {start - now < 14 * DAY && (
+                  <label className="checkbox">
+                    <input
+                      type="checkbox"
+                      checked={early}
+                      onChange={(e) => consent(e.target.checked)}
+                    />
+                    {t(
+                      "Chiedo di iniziare entro 14 giorni e riconosco che perderò il diritto di recesso dopo la completa esecuzione.",
+                      "我要求在 14 天内开始服务，并知悉服务全部履行后将失去撤回权。",
+                      "I request an early start within 14 days and understand the right to withdraw ends after full performance.",
+                    )}
+                  </label>
+                )}
+                <button
+                  className="primary"
+                  disabled={
+                    saving || !check || (start - now < 14 * DAY && !early)
+                  }
+                  type="submit"
+                >
+                  {saving
+                    ? "…"
+                    : t(
+                        "Invia richiesta",
+                        "提交预约申请",
+                        "Submit booking request",
+                      )}
+                </button>
               </form>
             )}
             {!panel && fail}
@@ -870,58 +860,30 @@ export default function Page() {
               </p>
             )}
           </section>
-          <aside>
-            <div className="card">
-              <h3 className="flex">
-                <CalendarDays size={23} />
-                {summary}
-              </h3>
-              {!items.length ? (
-                <div className="empty">
-                  <EmptyArt />
-                  <b>
-                    {t(
-                      "Nessun servizio selezionato",
-                      "还未选择服务",
-                      "No services selected",
-                    )}
-                  </b>
-                  <p>
-                    {t(
-                      "Seleziona uno o più servizi per iniziare.",
-                      "选择一项或多项服务开始预约。",
-                      "Select one or more services to get started.",
-                    )}
-                  </p>
-                </div>
-              ) : (
-                <div className="stack cart">{mini}</div>
-              )}
-              {nextButton}
-              <button
-                className="bare reassurance"
-                onClick={() => show("policy")}
-              >
-                <ShieldCheck size={17} />
-                {free(t)}
-              </button>
-            </div>
-          </aside>
         </div>
         <footer>
           <span>
             © {new Date().getFullYear()} {s.name}
           </span>
-          <button className="link" onClick={() => show("policy")}>
+          <button className="bare" onClick={() => show("about")}>
+            {about}
+          </button>
+          <button className="bare" onClick={() => show("policy")}>
             {t("Condizioni di prenotazione", "预约条款", "Booking terms")}
           </button>
           <a href="/?merchant=1">{area}</a>
         </footer>
       </main>
-      {!!items.length && (
-        <div className="dock">
+      {!!items.length && step !== 2 && (
+        <div className="orderBar">
           <button className="bare" onClick={() => show("bag")}>
-            {items.length} ·{" "}
+            {items.length}{" "}
+            {t(
+              items.length === 1 ? "servizio" : "servizi",
+              "项服务",
+              items.length === 1 ? "service" : "services",
+            )}{" "}
+            ·{" "}
             {priceLabel(
               total,
               items.some((x) => !!x.quote),
@@ -947,6 +909,35 @@ export default function Page() {
       )}
       {panel === "about" && (
         <Modal title={about} close={close}>
+          <div className=" flex">
+            <button
+              className="round"
+              onClick={share}
+              aria-label={t("Condividi", "分享", "Share")}
+            >
+              <Share2 size={19} />
+            </button>
+            <button
+              className="round"
+              aria-pressed={fav}
+              aria-label={btnFav}
+              onClick={() => {
+                heart(!fav);
+                localStorage.setItem("heart-" + id, fav ? "no" : "yes");
+                notify(
+                  fav
+                    ? t("Rimosso dai preferiti", "已取消收藏", "Removed")
+                    : t(
+                        "Salvato su questo dispositivo",
+                        "已保存至本设备",
+                        "Saved on this device",
+                      ),
+                );
+              }}
+            >
+              <Heart fill={fav ? "currentColor" : "none"} size={20} />
+            </button>
+          </div>
           <Info s={s} t={t} l={l} />
         </Modal>
       )}
@@ -1005,92 +996,6 @@ export default function Page() {
           close={close}
           title={my}
         />
-      )}
-      {panel === "review" && (
-        <Modal
-          title={guestTitle}
-          close={() => {
-            if (!saving) close();
-          }}
-        >
-          <strong>
-            {s.name} · {s.address}
-          </strong>
-          {s.live && (
-            <span>
-              {s.legal} · {s.email} · {s.phone}
-            </span>
-          )}
-          {mini}
-          <Deadline start={start} l={l} t={t} />
-          {s.live ? (
-            <p>
-              {contact.name} · {contact.phone} · {contact.email}
-            </p>
-          ) : (
-            <div className="notice">{demo(t)}</div>
-          )}
-          {contact.notes && <p>{contact.notes}</p>}
-          <div className="notice">
-            <b>
-              {s.autoApprove
-                ? t(
-                    "Approvazione automatica",
-                    "自动通过申请",
-                    "Automatic approval",
-                  )
-                : t(
-                    `Tempo massimo di risposta · ${s.approvalHours ?? 12} ore`,
-                    `商家审批时限最长为 ${s.approvalHours ?? 12} 小时`,
-                    `Maximum review time · ${s.approvalHours ?? 12} hours`,
-                  )}
-            </b>
-            <p>
-              {t(
-                "L’invio blocca l’orario senza addebiti. Dopo l’approvazione paga da «Le mie prenotazioni» entro 2 ore e prima dell’appuntamento. Alla scadenza l’orario si libera.",
-                "提交申请只保留时段，不扣款。通过后请在 2 小时内、预约开始前到「我的预约」支付定金，超时自动释放时段。",
-                "Submitting holds your slot at no charge. After approval, pay in My bookings within 2 hours and before your visit. Expired holds are released.",
-              )}
-            </p>
-          </div>
-          <Policy t={t} />
-          <label className="checkbox">
-            <input
-              type="checkbox"
-              checked={check}
-              onChange={(e) => agree(e.target.checked)}
-            />
-            {t(
-              "Accetto le condizioni di prenotazione e cancellazione.",
-              "我同意预约和取消条款。",
-              "I agree to the booking and cancellation terms.",
-            )}
-          </label>
-          {start - now < 14 * DAY && (
-            <label className="checkbox">
-              <input
-                type="checkbox"
-                checked={early}
-                onChange={(e) => consent(e.target.checked)}
-              />
-              {t(
-                "Chiedo di iniziare entro 14 giorni e riconosco che perderò il diritto di recesso dopo la completa esecuzione.",
-                "我要求在 14 天内开始服务，并知悉服务全部履行后将失去撤回权。",
-                "I request an early start within 14 days and understand the right to withdraw ends after full performance.",
-              )}
-            </label>
-          )}
-          {fail}
-          <button
-            className="primary"
-            disabled={saving || !check || (start - now < 14 * DAY && !early)}
-            onClick={confirm}
-          >
-            {saving
-              ? "…"
-              : t("Invia richiesta", "提交预约申请", "Submit booking request")}
-          </button>
-        </Modal>
       )}
     </>
   );

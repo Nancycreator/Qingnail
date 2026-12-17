@@ -1,0 +1,359 @@
+/* Customer booking only */
+.simpleHeader .nav,
+main.simple {
+  width: min(820px, 92%);
+}
+.simpleHeader {
+  background: transparent;
+  border: none;
+}
+.simpleHeader .nav {
+  height: 78px;
+}
+.simpleHeader .logo {
+  min-width: 0;
+  font-size: 2rem;
+}
+.simpleHeader .logo span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.simpleHeader .actions {
+  gap: 26px;
+  font-size: 0.92rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.simpleHeader .actions button {
+  min-height: 42px;
+}
+.simpleHeader button:hover {
+  color: var(--accent);
+}
+.flow {
+  scroll-margin-top: 12px;
+  margin-bottom: 36px;
+}
+.intro {
+  color: var(--dark);
+  padding: 16px 0 0;
+}
+.intro h1 {
+  font-size: clamp(2.35rem, 5vw, 3.3rem);
+  margin: 10px 0;
+  letter-spacing: -0.04em;
+}
+.step0 .intro {
+  background:
+    linear-gradient(
+      90deg,
+      #faeae7 0%,
+      rgba(253, 238, 235, 0.78) 34%,
+      transparent 63%
+    ),
+    url("/qing.webp") right 57% / cover;
+  border-radius: 20px;
+  padding: 31px 36px;
+}
+.intro .address {
+  font-size: 0.91rem;
+  gap: 6px;
+  max-width: 65%;
+  text-align: left;
+  color: #613944;
+}
+.progress {
+  display: flex;
+  align-items: center;
+  font-size: 0.79rem;
+  letter-spacing: 0.025em;
+  gap: 10px;
+  font-weight: 500;
+}
+.progress span {
+  color: #755961;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.progress span + span:before {
+  content: "";
+  height: 1px;
+  width: 24px;
+  background: currentColor;
+  opacity: 0.38;
+}
+.progress .reached {
+  color: var(--accent);
+}
+.progress [aria-current] {
+  font-weight: 750;
+}
+.intro > button:not(.address) {
+  float: right;
+  font-size: 0.9rem;
+  gap: 3px;
+}
+.categoryRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 17px 0 2px;
+  border-bottom: 1px solid var(--line);
+}
+.simple .tabs {
+  gap: clamp(20px, 3vw, 34px);
+  padding: 0;
+  margin: 0 auto 0 0;
+}
+.simple .chip {
+  padding: 11px 1px 14px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  background: none;
+  border-radius: 0;
+  font-size: 0.98rem;
+}
+.simple .chip.on,
+.simple .chip:hover {
+  font-weight: 650;
+  color: var(--accent);
+  border-color: var(--accent);
+  background: none;
+}
+.simple .find {
+  border: 0;
+  background: none;
+  margin-bottom: 5px;
+}
+.simple .service {
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  min-height: 0;
+  margin: 0;
+  padding: 13px 4px;
+  gap: 17px;
+  box-shadow: none;
+}
+.simple .service.chosen,
+.simple .service:hover {
+  background: #fcf1f2;
+}
+.simple .service img {
+  border-radius: 14px;
+  width: 64px;
+  height: 64px;
+}
+.simple .detail {
+  gap: 4px;
+}
+.simple .detail strong {
+  font-size: 1.04rem;
+}
+.simple .detail .muted {
+  font-size: 0.865rem;
+}
+.simple .price {
+  font-size: 1.04rem;
+}
+.simple .plus {
+  width: 34px;
+  height: 34px;
+}
+.simple .plus svg {
+  width: 19px;
+}
+.simple .priceNote,
+.simple .services > p.small {
+  padding: 0;
+  background: none;
+  font-size: 0.83rem;
+  color: var(--muted);
+  margin: 12px 0 0;
+}
+.simple .preferred {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.preferred select {
+  max-width: 65%;
+  width: auto;
+  background: white;
+}
+.simple .services {
+  padding: 0 6px;
+}
+.simple #contacts {
+  gap: 17px;
+}
+.recap {
+  background: #fff;
+  padding: 22px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  gap: 10px;
+}
+.simple #contacts .checkbox {
+  font-size: 0.91rem;
+}
+.simple #contacts .notice {
+  font-size: 0.9rem;
+}
+.simple footer {
+  font-size: 0.825rem;
+  padding-bottom: 30px;
+}
+.simple:has(+ .orderBar) {
+  padding-bottom: 105px;
+}
+.orderBar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: #fff;
+  box-shadow: 0 -4px 22px #4c16220c;
+  border-top: 1px solid var(--line);
+  padding: 13px max(4%, calc((100% - 808px) / 2))
+    max(13px, env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  z-index: 4;
+}
+.orderBar small {
+  display: block;
+  color: var(--muted);
+}
+.orderBar .bare {
+  text-align: left;
+}
+.orderBar .primary {
+  min-width: 38%;
+}
+@media (max-width: 670px) {
+  .simpleHeader .nav {
+    height: 64px;
+  }
+  .simpleHeader .logo {
+    font-size: 1.68rem;
+    gap: 6px;
+  }
+  .simpleHeader .logo svg {
+    width: 27px;
+  }
+  .simpleHeader .actions {
+    gap: 14px;
+    font-size: 0.84rem;
+  }
+  .simpleHeader .actions > button:first-child span {
+    display: none;
+  }
+  .simpleHeader .actions button {
+    gap: 5px;
+  }
+  .simple .services {
+    padding: 0;
+  }
+  .simple .step0 .intro {
+    padding: 19px 16px;
+    background-position:
+      0,
+      66% center;
+    border-radius: 15px;
+    background-size: cover, cover;
+  }
+  .simple .address {
+    font-size: 0.77rem;
+    max-width: 72%;
+    line-height: 1.3;
+  }
+  .simple .intro h1 {
+    font-size: clamp(1.95rem, 7.6vw, 2.4rem);
+  }
+  .simple .progress {
+    font-size: 0.71rem;
+    gap: 6px;
+  }
+  .simple .progress span {
+    gap: 6px;
+  }
+  .simple .progress span + span:before {
+    width: 12px;
+  }
+  .categoryRow {
+    margin-top: 8px;
+    gap: 3px;
+  }
+  .simple .chip {
+    font-size: 0.9rem;
+    padding-bottom: 10px;
+  }
+  .simple .service {
+    gap: 10px;
+    padding: 13px 0;
+  }
+  .simple .service img {
+    width: 50px;
+    height: 54px;
+    border-radius: 10px;
+  }
+  .simple .price,
+  .simple .detail strong {
+    font-size: 0.925rem;
+  }
+  .simple .detail .muted,
+  .simple .price small {
+    font-size: 0.76rem;
+  }
+  .simple .plus {
+    width: 30px;
+    height: 30px;
+    margin: 0;
+  }
+  .simple .preferred {
+    font-size: 0.9rem;
+  }
+  .simple .week button {
+    border-radius: 12px;
+  }
+  .simple footer {
+    justify-content: center;
+    gap: 12px 20px;
+  }
+  .simple footer span {
+    display: none;
+  }
+  .orderBar {
+    font-size: 0.91rem;
+  }
+  .orderBar .primary {
+    min-width: 46%;
+    padding: 8px 14px;
+    gap: 4px;
+  }
+}
+@media (max-width: 360px) {
+  .simpleHeader .actions > button span,
+  .simple .service img {
+    display: none;
+  }
+  .simple .progress span + span:before {
+    width: 6px;
+  }
+}
+.simple .preferred {flex-direction:row}
+@media (max-width:670px) {
+  .simple .step0 .intro {
+    background-image:linear-gradient(90deg,#faeae7,rgba(253,238,235,.84) 41%,transparent 77%),url("/qing.webp");
+  }
+  .simple .address {text-shadow:0 0 5px white}
+  .simple .tabs {mask-image:linear-gradient(to left,transparent,#000 13px)}
+  .simple .tabs::after {content:"";flex:none;width:1px}
+}
