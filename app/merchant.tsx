@@ -28,6 +28,7 @@ import {
   Reschedule,
   type CalendarInfo,
 } from "./calendar-settings";
+import { DayCalendar } from "./day-calendar";
 import { MerchantLogin } from "./merchant-login";
 import { status } from "./history";
 import { blank, scan, parseMenu } from "./ocr";
@@ -48,6 +49,7 @@ import {
   LogOut,
   Share2,
   SlidersHorizontal,
+  List as ListIcon,
 } from "lucide-react";
 type Props = { t: T; l: Lang };
 const toggle = <V,>(a: V[], v: V) =>
@@ -646,6 +648,9 @@ export function Merchant({ l, t }: Props) {
     [pending, wait] = useState(false),
     [error, err] = useState(""),
     [saved, success] = useState(false);
+  const [calendarView, setCalendarView] = useState(true);
+  const [calendarDate, setCalendarDate] = useState(() => ymd(Date.now()));
+  const [detailId, setDetail] = useState("");
   const [importing, scanMenu] = useState(false),
     [filter, date] = useState(""),
     [by, who] = useState(""),
@@ -674,6 +679,8 @@ export function Merchant({ l, t }: Props) {
       if (op === "manage" && "action" in body && body.action === "reschedule") {
         date("");
         feedback("moved");
+        if ("start" in body && typeof body.start === "number")
+          setCalendarDate(ymd(body.start));
       }
       if (op.startsWith("calendar"))
         feedback(op === "calendarRetry" ? "retry" : "");
@@ -699,7 +706,9 @@ export function Merchant({ l, t }: Props) {
     }
   }
   useEffect(() => {
-    const result = new URLSearchParams(location.search).get("calendar");
+    const params = new URLSearchParams(location.search);
+    if (params.has("order")) setCalendarView(false);
+    const result = params.get("calendar");
     if (result) {
       show(3);
       feedback(result);
@@ -806,6 +815,19 @@ export function Merchant({ l, t }: Props) {
             }}
           />
         )}
+        {account && (
+          <a
+            className="calendarExampleLink link"
+            href="/?merchant=1&preview=calendar"
+          >
+            <CalendarDays size={17} />
+            {t(
+              "Vedi un calendario di esempio",
+              "查看日历示例",
+              "Preview a sample calendar",
+            )}
+          </a>
+        )}
         {alert}
       </main>
     );
@@ -864,6 +886,10 @@ export function Merchant({ l, t }: Props) {
     "搜索姓名、电话、邮箱、服务或订单号",
     "Name, phone, email, service or booking ID",
   );
+  const selectedOrder = account.orders.find((o) => o.id === detailId);
+  const needsApproval = account.orders.filter(
+    (o) => o.status === "awaiting_approval" && o.expires > Date.now(),
+  ).length;
   const actions = (o: Order) => {
     const buttons: Record<string, string> = {};
     if (o.status === "awaiting_approval") {
@@ -895,6 +921,7 @@ export function Merchant({ l, t }: Props) {
         onClick={() => {
           feedback("");
           err("");
+          setDetail("");
           setAmount(o.receipt.total);
           act({ o, verb, action });
         }}
@@ -903,6 +930,69 @@ export function Merchant({ l, t }: Props) {
       </button>
     ));
   };
+  const orderCard = (o: Order) => (
+    <div id={"order-" + o.id} className="agenda stack" key={o.id}>
+      <div className="between wrap">
+        <b>
+          {dateText(o.start, l)} · {o.receipt.person} ·{" "}
+          {(o.end - o.start) / 60000} min
+        </b>
+        <span className={"agendaStatus " + o.status}>{status(o, t)}</span>
+      </div>
+      <p>
+        {o.receipt.items.map((x) => serviceLabel(x, l)).join(" + ")} ·{" "}
+        {priceLabel(
+          o.receipt.finalTotal ?? o.receipt.total,
+          o.status !== "completed" && o.receipt.items.some((x) => !!x.quote),
+          l,
+        )}{" "}
+        · {t("Caparra", "定金", "Deposit")} {money(o.receipt.deposit, l)}
+      </p>
+      {["awaiting_approval", "awaiting_payment"].includes(o.status) && (
+        <b>
+          {o.status === "awaiting_approval"
+            ? t("Rispondi entro", "审批截止", "Decide by")
+            : t("Pagamento entro", "付款截止", "Pay by")}{" "}
+          · {dateText(o.expires, l)} · Roma
+        </b>
+      )}
+      {["confirmed", "completed"].includes(o.status) && (
+        <b>
+          {t("Saldo dopo la caparra", "抵扣后尾款", "Balance after credit")} ·{" "}
+          {priceLabel(
+            (o.receipt.finalTotal ?? o.receipt.total) - o.receipt.deposit,
+            o.status !== "completed" && o.receipt.items.some((x) => x.quote),
+            l,
+          )}
+        </b>
+      )}
+      {o.status !== "completed" && o.receipt.items.some((x) => !!x.quote) && (
+        <p className="priceNote">
+          {t(
+            "Concorda in salone il prezzo finale per",
+            "到店后请当面确认以下项目的最终价格",
+            "Agree on the final price in person for",
+          )}{" "}
+          ·{" "}
+          {o.receipt.items
+            .filter((x) => !!x.quote)
+            .map((x) => serviceLabel(x, l))
+            .join(", ")}
+        </p>
+      )}
+      {o.mode !== "demo" && (
+        <p>
+          {o.receipt.name} · {o.receipt.phone} · {o.receipt.email}
+          <br />
+          {o.receipt.notes}
+        </p>
+      )}
+      <small>
+        #{o.id.slice(0, 8)} · {dateText(o.changed, l)}
+      </small>
+      <div className="flex wrap">{actions(o)}</div>
+    </div>
+  );
   return (
     <main className="merchant container stack">
       {controls}
@@ -1014,190 +1104,187 @@ export function Merchant({ l, t }: Props) {
                     account.calendar.pending}
               </button>
             )}
-            <div className="agendaFilters">
-              <div className="agendaSearch">
-                <input
-                  type="search"
-                  value={term}
-                  onChange={(e) => search(e.target.value)}
-                  aria-label={searchLabel}
-                  placeholder={t(
-                    "Cerca prenotazioni",
-                    "搜索预约",
-                    "Search bookings",
-                  )}
-                />
+            <div className="viewsRow">
+              <div className="viewSwitch">
                 <button
-                  className="outline"
-                  aria-expanded={moreFilters}
-                  aria-controls="agendaOptions"
-                  onClick={() => expandFilters(!moreFilters)}
-                >
-                  <SlidersHorizontal size={16} />{" "}
-                  {t("Filtri", "筛选", "Filters")}
-                  {by || filter ? " •" : ""}
-                </button>{" "}
-              </div>
-              <div className="flex wrap agendaDates">
-                <button aria-pressed={!filter} onClick={() => date("")}>
-                  {t("Tutte le date", "全部日期", "All dates")}
-                </button>
-                <button
-                  aria-pressed={filter === today}
-                  onClick={() => date(today)}
-                >
-                  {t("Oggi", "今天", "Today")}
-                </button>
-                <button
-                  aria-pressed={filter === tomorrow}
-                  onClick={() => date(tomorrow)}
-                >
-                  {t("Domani", "明天", "Tomorrow")}
-                </button>
-                {filter && filter !== today && filter !== tomorrow && (
-                  <small>{filter}</small>
-                )}
-                {by && <small>{s.team.find((p) => p.id === by)?.name}</small>}
-                {filtered && (
-                  <button className="link" onClick={clearFilters}>
-                    {t("Azzera filtri", "清空筛选", "Clear filters")}
-                  </button>
-                )}
-              </div>
-              <div id="agendaOptions" hidden={!moreFilters}>
-                <div className="agendaExtra">
-                  <label>
-                    {t("Data", "日期", "Date")}{" "}
-                    <input
-                      type="date"
-                      value={filter}
-                      aria-label={t("Data", "日期", "Date")}
-                      onChange={(e) => date(e.target.value)}
-                    />
-                  </label>
-                  <label>
-                    {t("Professionista", "美甲师", "Professional")}{" "}
-                    <select
-                      aria-label={t("Professionista", "美甲师", "Professional")}
-                      value={by}
-                      onChange={(e) => who(e.target.value)}
-                    >
-                      <option value="">
-                        {t("Tutto il team", "全部员工", "All staff")}
-                      </option>
-                      {s.team.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-              </div>
-              <div className="agendaStages">
-                {buckets.map(({ key, rows, title }) => (
-                  <button
-                    key={key}
-                    aria-pressed={key === stage}
-                    onClick={() => selectStage(key)}
-                  >
-                    {title} <b>{rows.length}</b>
-                  </button>
-                ))}
-              </div>
-            </div>
-            {!orders.length && (
-              <p className="muted" role="status">
-                {filtered
-                  ? t(
-                      "Nessuna corrispondenza. Prova a cambiare i filtri.",
-                      "没有匹配的订单，请更改筛选条件。",
-                      "No matches. Try changing the filters.",
+                  aria-pressed={calendarView}
+                  onClick={() => {
+                    if (
+                      !calendarView &&
+                      filter &&
+                      filter >= plusDay(today, -89) &&
+                      filter <= plusDay(today, 60)
                     )
-                  : t(
-                      "Nessuna prenotazione.",
-                      "暂无预约。",
-                      "No appointments.",
+                      setCalendarDate(filter);
+                    setCalendarView(true);
+                  }}
+                >
+                  <CalendarDays size={17} />
+                  {t("Calendario", "日历", "Calendar")}
+                </button>
+                <button
+                  aria-pressed={!calendarView}
+                  onClick={() => setCalendarView(false)}
+                >
+                  <ListIcon size={17} />
+                  {t("Elenco", "列表", "List")}
+                </button>
+              </div>
+              {calendarView && needsApproval > 0 && (
+                <button
+                  className="pendingJump"
+                  onClick={() => {
+                    clearFilters();
+                    selectStage("awaiting_approval");
+                    setCalendarView(false);
+                  }}
+                >
+                  {t("Da approvare", "待审批", "For approval")} ·{" "}
+                  {needsApproval}
+                  <ChevronRight size={16} />
+                </button>
+              )}
+            </div>
+            {calendarView ? (
+              <DayCalendar
+                shop={account.shop || s}
+                orders={account.orders}
+                date={calendarDate}
+                change={setCalendarDate}
+                select={(o) => setDetail(o.id)}
+                t={t}
+                l={l}
+              />
+            ) : (
+              <>
+                <div className="agendaFilters">
+                  <div className="agendaSearch">
+                    <input
+                      type="search"
+                      value={term}
+                      onChange={(e) => search(e.target.value)}
+                      aria-label={searchLabel}
+                      placeholder={t(
+                        "Cerca prenotazioni",
+                        "搜索预约",
+                        "Search bookings",
+                      )}
+                    />
+                    <button
+                      className="outline"
+                      aria-expanded={moreFilters}
+                      aria-controls="agendaOptions"
+                      onClick={() => expandFilters(!moreFilters)}
+                    >
+                      <SlidersHorizontal size={16} />{" "}
+                      {t("Filtri", "筛选", "Filters")}
+                      {by || filter ? " •" : ""}
+                    </button>{" "}
+                  </div>
+                  <div className="flex wrap agendaDates">
+                    <button aria-pressed={!filter} onClick={() => date("")}>
+                      {t("Tutte le date", "全部日期", "All dates")}
+                    </button>
+                    <button
+                      aria-pressed={filter === today}
+                      onClick={() => date(today)}
+                    >
+                      {t("Oggi", "今天", "Today")}
+                    </button>
+                    <button
+                      aria-pressed={filter === tomorrow}
+                      onClick={() => date(tomorrow)}
+                    >
+                      {t("Domani", "明天", "Tomorrow")}
+                    </button>
+                    {filter && filter !== today && filter !== tomorrow && (
+                      <small>{filter}</small>
                     )}
-              </p>
-            )}
-            {orders.map((o) => (
-              <div id={"order-" + o.id} className="agenda stack" key={o.id}>
-                <div className="between wrap">
-                  <b>
-                    {dateText(o.start, l)} · {o.receipt.person} ·{" "}
-                    {(o.end - o.start) / 60000} min
-                  </b>
-                  <span className={"agendaStatus " + o.status}>
-                    {status(o, t)}
-                  </span>
+                    {by && (
+                      <small>{s.team.find((p) => p.id === by)?.name}</small>
+                    )}
+                    {filtered && (
+                      <button className="link" onClick={clearFilters}>
+                        {t("Azzera filtri", "清空筛选", "Clear filters")}
+                      </button>
+                    )}
+                  </div>
+                  <div id="agendaOptions" hidden={!moreFilters}>
+                    <div className="agendaExtra">
+                      <label>
+                        {t("Data", "日期", "Date")}{" "}
+                        <input
+                          type="date"
+                          value={filter}
+                          aria-label={t("Data", "日期", "Date")}
+                          onChange={(e) => date(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t("Professionista", "美甲师", "Professional")}{" "}
+                        <select
+                          aria-label={t(
+                            "Professionista",
+                            "美甲师",
+                            "Professional",
+                          )}
+                          value={by}
+                          onChange={(e) => who(e.target.value)}
+                        >
+                          <option value="">
+                            {t("Tutto il team", "全部员工", "All staff")}
+                          </option>
+                          {s.team.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="agendaStages">
+                    {buckets.map(({ key, rows, title }) => (
+                      <button
+                        key={key}
+                        aria-pressed={key === stage}
+                        onClick={() => selectStage(key)}
+                      >
+                        {title} <b>{rows.length}</b>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <p>
-                  {o.receipt.items.map((x) => serviceLabel(x, l)).join(" + ")} ·{" "}
-                  {priceLabel(
-                    o.receipt.finalTotal ?? o.receipt.total,
-                    o.status !== "completed" &&
-                      o.receipt.items.some((x) => !!x.quote),
-                    l,
-                  )}{" "}
-                  · {t("Caparra", "定金", "Deposit")}{" "}
-                  {money(o.receipt.deposit, l)}
-                </p>
-                {["awaiting_approval", "awaiting_payment"].includes(
-                  o.status,
-                ) && (
-                  <b>
-                    {o.status === "awaiting_approval"
-                      ? t("Rispondi entro", "审批截止", "Decide by")
-                      : t("Pagamento entro", "付款截止", "Pay by")}{" "}
-                    · {dateText(o.expires, l)} · Roma
-                  </b>
-                )}
-                {["confirmed", "completed"].includes(o.status) && (
-                  <b>
-                    {t(
-                      "Saldo dopo la caparra",
-                      "抵扣后尾款",
-                      "Balance after credit",
-                    )}{" "}
-                    ·{" "}
-                    {priceLabel(
-                      (o.receipt.finalTotal ?? o.receipt.total) -
-                        o.receipt.deposit,
-                      o.status !== "completed" &&
-                        o.receipt.items.some((x) => x.quote),
-                      l,
-                    )}
-                  </b>
-                )}
-                {o.status !== "completed" &&
-                  o.receipt.items.some((x) => !!x.quote) && (
-                    <p className="priceNote">
-                      {t(
-                        "Concorda in salone il prezzo finale per",
-                        "到店后请当面确认以下项目的最终价格",
-                        "Agree on the final price in person for",
-                      )}{" "}
-                      ·{" "}
-                      {o.receipt.items
-                        .filter((x) => !!x.quote)
-                        .map((x) => serviceLabel(x, l))
-                        .join(", ")}
-                    </p>
-                  )}
-                {o.mode !== "demo" && (
-                  <p>
-                    {o.receipt.name} · {o.receipt.phone} · {o.receipt.email}
-                    <br />
-                    {o.receipt.notes}
+                {!orders.length && (
+                  <p className="muted" role="status">
+                    {filtered
+                      ? t(
+                          "Nessuna corrispondenza. Prova a cambiare i filtri.",
+                          "没有匹配的订单，请更改筛选条件。",
+                          "No matches. Try changing the filters.",
+                        )
+                      : t(
+                          "Nessuna prenotazione.",
+                          "暂无预约。",
+                          "No appointments.",
+                        )}
                   </p>
                 )}
-                <small>
-                  #{o.id.slice(0, 8)} · {dateText(o.changed, l)}
-                </small>
-                <div className="flex wrap">{actions(o)}</div>
-              </div>
-            ))}
+                {orders.map(orderCard)}
+              </>
+            )}
+            {selectedOrder && (
+              <Modal
+                title={t(
+                  "Dettagli appuntamento",
+                  "预约详情",
+                  "Booking details",
+                )}
+                close={() => setDetail("")}
+              >
+                {orderCard(selectedOrder)}
+              </Modal>
+            )}
           </>
         )}
         {tab === 1 && (

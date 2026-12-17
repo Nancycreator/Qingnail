@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "./simple.css";
+import "./day-calendar.css";
 export const metadata: Metadata = {
   title: "Qing Nail · Prenotazioni",
   description:

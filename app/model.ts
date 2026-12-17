@@ -361,3 +361,89 @@ export function agendaRows(
           : a.start - b.start),
     );
 }
+
+export function calendarVisit(shop: Shop, o: Order, now: number) {
+  return (
+    o.shop === shop.id &&
+    o.mode === (shop.live ? "stripe" : "demo") &&
+    (o.status === "confirmed" ||
+      o.status === "completed" ||
+      (awaiting(o.status) && o.expires > now))
+  );
+}
+
+// A short visit needs a usable touch target. Reserve a display lane, never extra booking time.
+export const calendarMinMinutes = 20;
+export function dayPlan(
+  shop: Shop,
+  orders: Order[],
+  date: string,
+  now: number,
+) {
+  const hour = 60 * MIN;
+  const startOfDay = atRome(date, 0),
+    nextDay = atRome(plusDay(date, 1), 0);
+  const day = weekday(date);
+  const owners = new Map(shop.team.map((p) => [p.id, p.name]));
+  const visits = orders
+    .filter(
+      (o) =>
+        o.start >= startOfDay &&
+        o.start < nextDay &&
+        calendarVisit(shop, o, now),
+    )
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  // Preserve appointments even when an employee was removed or their shift changed.
+  for (const o of visits)
+    if (!owners.has(o.staff)) owners.set(o.staff, o.receipt.person);
+  const wall = (minute: number) => {
+    const instant = atRome(date, minute);
+    return Number.isFinite(instant) ? instant : atRome(date, 180);
+  };
+  let first = nextDay,
+    last = startOfDay;
+  const columns = Array.from(owners, ([id, name]) => {
+    const p = shop.team.find((person) => person.id === id);
+    const reason = !p
+      ? "former"
+      : p.away.includes(date)
+        ? "away"
+        : !p.days.includes(day)
+          ? "off"
+          : "";
+    const hours = p?.hours?.[day] ?? shop;
+    const shift = reason
+      ? null
+      : { start: wall(hours.open), end: wall(hours.close) };
+    if (shift) {
+      first = Math.min(first, shift.start);
+      last = Math.max(last, shift.end);
+    }
+    const ends: number[] = [];
+    const events = visits
+      .filter((o) => o.staff === id)
+      .map((order) => {
+        const displayEnd = Math.max(
+          order.end,
+          order.start + calendarMinMinutes * MIN,
+        );
+        let lane = ends.findIndex((end) => end <= order.start);
+        if (lane === -1) lane = ends.length;
+        ends[lane] = displayEnd;
+        first = Math.min(first, order.start);
+        last = Math.max(last, displayEnd);
+        return { order, lane, displayEnd };
+      });
+    return { id, name, shift, reason, events, lanes: Math.max(1, ends.length) };
+  });
+  if (first >= last) {
+    first = wall(shop.open);
+    last = wall(shop.close);
+  }
+  return {
+    columns,
+    start: Math.floor(first / hour) * hour,
+    end: Math.ceil(last / hour) * hour,
+    count: visits.length,
+  };
+}
