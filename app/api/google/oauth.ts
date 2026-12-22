@@ -114,7 +114,7 @@ export async function finish(req: Request) {
     session = await cookieHash(req);
   requireThat(configured() && session && state && code && !query.has("error"));
   const auth = await merchantAuth(req, { op: "reload" }, new Headers());
-  requireThat(auth.owner);
+  requireThat("owner" in auth && auth.owner);
   const shop = await managed(auth.owner);
   requireThat(shop);
   // Consume once before exchange. A later disconnect or login supersedes an in-flight handshake.

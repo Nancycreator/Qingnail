@@ -156,6 +156,7 @@ test("E-002: customer login, approval, deposit, reschedule, early refund and rel
   assert.ok(data.id && data.id !== "qing-nail" && !data.live);
   const { shop: seed, now } = await request("shop");
   data.services = [{ ...seed.services[0], price: 5300, quote: "da €53" }];
+  data.autoApprove = false;
   const { shop } = await request("save", { data }, merchant);
   assert.equal(shop.id, data.id);
   const date = plusDay(ymd(now), 15 - weekday(ymd(now)));

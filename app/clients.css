@@ -1,0 +1,177 @@
+.clientGrid {
+  display: grid;
+  grid-template-columns: minmax(230px, 30%) minmax(0, 1fr);
+  gap: 26px;
+  align-items: start;
+}
+.clientIndex {
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.clientSearch {
+  position: relative;
+}
+.clientSearch svg {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+.clientSearch input {
+  width: 100%;
+  padding-left: 37px;
+}
+.clientList {
+  max-height: 70vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 5px;
+}
+.clientRow {
+  display: grid;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  padding: 12px 10px;
+  grid-template-columns: 36px 1fr 16px;
+  border-radius: 14px;
+  color: var(--ink);
+}
+.clientRow small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.clientRow svg {
+  color: var(--muted);
+}
+.clientRow[aria-pressed="true"],
+.clientRow:hover {
+  background: var(--pale);
+  color: var(--dark);
+}
+.clientInitial {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f6eeeb;
+  color: var(--dark);
+  font-weight: 600;
+}
+.clientRow[aria-pressed="true"] .clientInitial {
+  background: var(--accent);
+  color: white;
+}
+.clientDetail {
+  border-left: 1px solid var(--line);
+  padding-left: 26px;
+}
+.clientDetail h2 {
+  line-height: 1.15;
+}
+.clientDetail .primary {
+  padding: 10px 15px;
+}
+.clientMetrics {
+  display: grid;
+  grid-template-columns: 0.8fr 1fr 1.15fr;
+  background: #fcf5f3;
+  border-radius: 16px;
+  padding: 16px 0;
+}
+.clientMetrics > div {
+  padding: 0 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+.clientMetrics > div + div {
+  border-left: 1px solid var(--line);
+}
+.clientMetrics b {
+  font-size: 1.1rem;
+  color: var(--dark);
+}
+.clientTag {
+  background: var(--pale);
+  padding: 6px 11px;
+  font-size: 0.86rem;
+  border-radius: 14px;
+  color: var(--dark);
+}
+.clientSwitch.viewSwitch {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.clientOrder {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.clientOrder:last-child {
+  padding-bottom: 0;
+}
+.clientOrder .link,
+.clientBack.link {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.clientBack.link {
+  display: none;
+}
+.clientEmpty {
+  align-items: center;
+  text-align: center;
+  padding: 32px 0;
+}
+.fields.repeatFields {
+  grid-template-columns: 1fr 1fr;
+}
+.repeatFields label,
+.repeatFields input {
+  min-width: 0;
+  width: 100%;
+}
+@media (max-width: 740px) {
+  .clientGrid {
+    display: block;
+  }
+  .clientDetail {
+    border: 0;
+    padding: 0;
+  }
+  .clientGrid:not(.clientOpen) .clientDetail,
+  .clientOpen .clientIndex {
+    display: none;
+  }
+  .clientBack.link {
+    display: flex;
+    align-self: flex-start;
+  }
+  .clientMetrics > div {
+    padding: 0 8px;
+  }
+  .clientMetrics b {
+    font-size: 1rem;
+  }
+  .clientSwitch.viewSwitch {
+    width: 100%;
+  }
+  .clientSwitch.viewSwitch button {
+    flex: 1;
+    white-space: normal;
+  }
+  .clientList {
+    max-height: none;
+  }
+  .clientRow {
+    width: 100%;
+  }
+  .fields.repeatFields {
+    grid-template-columns: 1fr;
+  }
+}

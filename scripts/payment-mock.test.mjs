@@ -12,7 +12,7 @@ import {
   weekday,
 } from "../app/model.ts";
 
-test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified payment, mail, calendar and late refund", async () => {
+test("B-003/N-001/C-001/E-009: signed decisions, direct and approval checkout, verified payment, mail, calendar and late refund", async () => {
   const secret = randomUUID(),
     job = randomUUID(),
     origin = "https://booking.example.test";
@@ -21,7 +21,8 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
     refunds = [],
     closed = [],
     unexpected = [];
-  let failNext = false;
+  let failNext = false,
+    failCheckout = false;
   const url = "https://checkout.stripe.com/c/pay/test";
   const mf = new Miniflare({
     modules: [
@@ -54,6 +55,10 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
         return Response.json({ id: randomUUID() });
       }
       if (request.url === "https://api.stripe.com/v1/checkout/sessions") {
+        if (failCheckout) {
+          failCheckout = false;
+          return Response.json({ error: "unavailable" }, { status: 503 });
+        }
         charges.push(new URLSearchParams(await request.text()));
         return Response.json({ id: "cs_mock", url });
       }
@@ -92,6 +97,7 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
       ).json();
     const { shop, now } = await api("shop");
     shop.live = true;
+    shop.autoApprove = false;
     shop.services[0].price = 5300;
     shop.revision = 1;
     await db
@@ -106,9 +112,10 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
     const date = plusDay(ymd(now), 15 - weekday(ymd(now))),
       service = shop.services[0];
     const slot = slotsFor(shop, [service], date, "giulia", [], now)[0];
-    const book = (offset = 0) =>
+    const book = (offset = 0, checkout = false) =>
       api("book", {
         shop: shop.id,
+        checkout,
         name: "Guest",
         phone: "00000000",
         email: "customer@example.test",
@@ -168,7 +175,7 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
         body: payload,
       });
     }
-    const first = await book();
+    const first = await book(0, true);
     assert.ok(first.order, first.error);
     assert.equal(first.order.status, "awaiting_approval");
     assert.equal(charges.length, 0);
@@ -266,6 +273,30 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
       "cancelled",
     );
     assert.equal(closed.length, 1);
+    shop.autoApprove = true;
+    await db
+      .prepare("UPDATE shops SET profile=? WHERE id=?")
+      .bind(JSON.stringify(shop), shop.id)
+      .run();
+    const sent = emails.length;
+    const direct = await book(3600000, true);
+    assert.equal(direct.url, url);
+    assert.equal(direct.order.status, "awaiting_payment");
+    assert.equal(emails.length, sent);
+    assert.equal((await book(3600000, true)).error, "conflict");
+    assert.equal(await status(direct.code), "awaiting_payment");
+    assert.equal((await webhook(direct.order.id)).status, 200);
+    assert.equal(await status(direct.code), "confirmed");
+    assert.equal(emails.length, sent + 2);
+    failCheckout = true;
+    const retry = await book(7200000, true);
+    assert.ok(retry.checkoutFailed);
+    assert.equal(await status(retry.code), "awaiting_payment");
+    assert.equal((await api("pay", { code: retry.code })).url, url);
+    assert.equal((await api("pay", { code: retry.code })).url, url);
+    assert.equal(charges.length, 5);
+    assert.equal((await webhook(retry.order.id)).status, 200);
+    assert.equal(await status(retry.code), "confirmed");
     assert.deepEqual(unexpected, []);
   } finally {
     await mf.dispose();

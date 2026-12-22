@@ -2,13 +2,17 @@
 
 **[打开 Booking Nail 简版试约站](https://booking-nail.pages.dev/) · [商家中心](https://booking-nail.pages.dev/?merchant=1)**
 
+**E-009 · [试用顾客档案](https://booking-nail.pages.dev/?merchant=1&preview=clients)**。登录后打开「顾客档案」，可按姓名或手机号查询，查看每次预约、已完成的消费和常选项目，再为顾客代约。示例可搜索 Sofia 或 7633，使用虚构数据，刷新清空。
+
+顾客选服务和开放时段，勾选条款后直接付定金。试约站只模拟支付，不收款、不生成真实预约。正式模式仅在 Stripe 回调校验通过后确认。需要人工审批的商家可在「店铺设置 → 预约审批」关闭直付。已提交的申请沿用原流程。
+
 E-008 · [商家登录](https://booking-nail.pages.dev/?merchant=1) 支持「忘记密码」。首次设置、修改和重置密码后请保存新的一次性恢复码。未启用发信时，使用登录邮箱和恢复码重置。既有商家可登录后修改密码领取恢复码。
 
-商家登录后进入「预约管理 → 日历」，按日查看全店或按周查看单个美甲师。点击可用空档，选择到店或电话，填写称呼并选择服务。保存后直接确认，到店付款。顾客线上审批及定金流程保持不变。
+商家登录后进入「预约管理 → 日历」，按日查看全店或按周查看单个美甲师。点击可用空档，选择到店或电话，填写称呼并选择服务。保存后直接确认，到店付款。手动预约不收线上定金。
 
 [试用周视图与手动添加](https://booking-nail.pages.dev/?merchant=1&preview=calendar&view=week) · [试用日视图](https://booking-nail.pages.dev/?merchant=1&preview=calendar) · 示例仅含虚构预约，刷新清空。登录后的试约店铺可保存试约，请使用虚构称呼，不录入真实客户资料。
 
-[下载本版源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/codex/e008-merchant-recovery.zip) · [本版交接记录](docs/HANDOFF.md#e-008-商家密码找回)
+[下载本版源码 ZIP](https://github.com/Nancycreator/Qingnail/archive/refs/heads/codex/e009-clients-checkout.zip) · [本版交接记录](docs/HANDOFF.md#e-009-顾客档案和直接付定金)
 
 [外部站部署与账号说明](docs/EXTERNAL.md) · 此分支新增独立 Cloudflare 部署配置。下面的链接指向原 Sites 第 6 版。
 

@@ -1,4 +1,5 @@
 import { recoverMerchant, finishMerchant } from "./merchant-recovery";
+import { clientHistory } from "./clients";
 import { manualBook } from "./manual";
 import { begin, disconnect } from "./google/oauth";
 import { calendarInfo, syncCalendar } from "./google/sync";
@@ -27,7 +28,6 @@ import {
   depositFor,
   slotsFor,
   DAY,
-  ymd,
   plusDay,
   policyVersion,
   MIN,
@@ -96,6 +96,7 @@ async function handle(req: Request, headers: Headers) {
       deposit = depositFor(total);
     requireThat(deposit === b.deposit && (!s.live || ready(shop)), "stripe");
     const code = crypto.randomUUID().replaceAll("-", "");
+    const checkout = !!s.autoApprove && b.checkout === true;
     const row = await insert(
       s,
       {
@@ -114,9 +115,20 @@ async function handle(req: Request, headers: Headers) {
       slot.mins,
       code,
       customer?.id ?? null,
+      checkout,
     );
-    await dispatch(row);
-    return { order: view(row), code: customer ? undefined : code };
+    const result = { order: view(row), code: customer ? undefined : code };
+    if (checkout && s.live) {
+      try {
+        const { url } = await unpaidAction(row, "pay");
+        return { ...result, url };
+      } catch {
+        // Keep the hold and give the guest their lookup code so they can retry.
+        return { ...result, checkoutFailed: true };
+      }
+    }
+    if (!checkout) await dispatch(row);
+    return result;
   }
   if (["lookup", "pay", "cancel", "withdraw"].includes(op)) {
     let row: Row | null;
@@ -186,6 +198,7 @@ async function handle(req: Request, headers: Headers) {
       "reload",
       "save",
       "manualBook",
+      "clientHistory",
       "manage",
       "moveOptions",
       "calendarConnect",
@@ -194,10 +207,11 @@ async function handle(req: Request, headers: Headers) {
     ].includes(op),
   );
   const auth = await merchantAuth(req, b, headers);
-  if (!auth.owner) return auth;
+  if (!("owner" in auth) || !auth.owner) return auth;
   const uid = auth.owner;
   let s = await managed(uid);
   requireThat(s, "auth");
+  if (op === "clientHistory") return clientHistory(s, b.cursor);
   if (op === "calendarConnect") return begin(req, s.id);
   const revoke =
     op === "calendarDisconnect" ? await disconnect(s.id) : undefined;

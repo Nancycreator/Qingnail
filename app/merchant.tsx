@@ -22,12 +22,21 @@ import {
   validRange,
   lc,
 } from "./model";
-import { api, errorText, Modal, Loading, Price } from "./ui";
+import {
+  api,
+  errorText,
+  Modal,
+  Loading,
+  Price,
+  useBookingClock,
+  onMounted,
+} from "./ui";
 import {
   CalendarSettings,
   Reschedule,
   type CalendarInfo,
 } from "./calendar-settings";
+import { Clients } from "./clients";
 import { sourceText } from "./manual-booking";
 import { DayCalendar } from "./day-calendar";
 import { MerchantLogin } from "./merchant-login";
@@ -41,6 +50,7 @@ import {
   CalendarDays,
   Settings,
   UsersRound,
+  ContactRound,
   BookOpen,
   KeyRound,
   RotateCcw,
@@ -48,7 +58,6 @@ import {
   Plus,
   ChevronRight,
   LogOut,
-  Share2,
   SlidersHorizontal,
   List as ListIcon,
 } from "lucide-react";
@@ -641,16 +650,18 @@ type Account = {
   merchantMail?: boolean;
 };
 export function Merchant({ l, t }: Props) {
+  const now = useBookingClock();
+  const [params] = useState(() => new URLSearchParams(location.search));
   const [account, set] = useState<Account>(),
     [s, draft] = useState<Shop | null>(null),
-    [tab, show] = useState(0),
-    [notice, feedback] = useState(""),
+    [tab, show] = useState(params.get("calendar") ? 3 : 0),
+    [notice, feedback] = useState(params.get("calendar") || ""),
     [security, settings] = useState(false),
     [changed, updated] = useState(false),
     [pending, wait] = useState(false),
     [error, err] = useState(""),
     [saved, success] = useState(false);
-  const [calendarView, setCalendarView] = useState(true);
+  const [calendarView, setCalendarView] = useState(!params.has("order"));
   const [calendarDate, setCalendarDate] = useState(() => ymd(Date.now()));
   const [detailId, setDetail] = useState("");
   const [importing, scanMenu] = useState(false),
@@ -667,6 +678,7 @@ export function Merchant({ l, t }: Props) {
     t("Listino", "价目表", "Price list"),
     t("Team", "员工排班", "Team"),
     t("Impostazioni", "店铺设置", "Settings"),
+    t("Clienti", "顾客档案", "Clients"),
   ];
   async function call(op: string, body: object = {}) {
     wait(true);
@@ -708,17 +720,11 @@ export function Merchant({ l, t }: Props) {
       wait(false);
     }
   }
+  const openAccount = React.useEffectEvent(() => call("account"));
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (params.has("order")) setCalendarView(false);
-    const result = params.get("calendar");
-    if (result) {
-      show(3);
-      feedback(result);
-      history.replaceState(null, "", "/?merchant=1");
-    }
-    call("account");
-  }, []);
+    if (params.get("calendar")) history.replaceState(null, "", "/?merchant=1");
+    return onMounted(() => void openAccount());
+  }, [params]);
   useEffect(() => {
     if (account?.user && tab === 3 && ["error", "connected"].includes(notice))
       document
@@ -771,7 +777,7 @@ export function Merchant({ l, t }: Props) {
   );
   const controls = (
     <div className="flex between wrap">
-      <a className="link" href="/">
+      <a className="link" href={shopPath("qing-nail")}>
         {t("Torna al sito", "返回网站", "Back to site")}
       </a>
       {account?.user && (
@@ -799,7 +805,7 @@ export function Merchant({ l, t }: Props) {
       )}
     </div>
   );
-  const icons = [CalendarDays, BookOpen, UsersRound, Settings];
+  const icons = [CalendarDays, BookOpen, UsersRound, Settings, ContactRound];
   if (!s || !account)
     return (
       <main className="container">
@@ -823,13 +829,26 @@ export function Merchant({ l, t }: Props) {
         {account && (
           <a
             className="calendarExampleLink link"
-            href="/?merchant=1&preview=calendar"
+            href="?merchant=1&preview=calendar"
           >
             <CalendarDays size={17} />
             {t(
               "Vedi un calendario di esempio",
               "查看日历示例",
               "Preview a sample calendar",
+            )}
+          </a>
+        )}
+        {account && (
+          <a
+            className="calendarExampleLink link"
+            href="?merchant=1&preview=clients"
+          >
+            <ContactRound size={17} />
+            {t(
+              "Vedi clienti di esempio",
+              "查看顾客档案示例",
+              "Preview sample clients",
             )}
           </a>
         )}
@@ -844,7 +863,7 @@ export function Merchant({ l, t }: Props) {
     draft({ ...s!, ...v });
     success(false);
   }
-  const today = ymd(Date.now());
+  const today = ymd(now);
   const tomorrow = plusDay(today, 1);
   const matching = agendaRows(account.orders, filter, by, term);
   const stages = [
@@ -893,7 +912,7 @@ export function Merchant({ l, t }: Props) {
   );
   const selectedOrder = account.orders.find((o) => o.id === detailId);
   const needsApproval = account.orders.filter(
-    (o) => o.status === "awaiting_approval" && o.expires > Date.now(),
+    (o) => o.status === "awaiting_approval" && o.expires > now,
   ).length;
   const actions = (o: Order) => {
     const buttons: Record<string, string> = {};
@@ -901,9 +920,9 @@ export function Merchant({ l, t }: Props) {
       buttons.approve = t("Approva", "同意申请", "Approve");
       buttons.reject = t("Rifiuta", "拒绝申请", "Decline");
     }
-    if (o.status === "confirmed" && o.start > Date.now())
+    if (o.status === "confirmed" && o.start > now)
       buttons.reschedule = t("Sposta", "改期", "Reschedule");
-    if (o.status === "confirmed" && o.start <= Date.now()) {
+    if (o.status === "confirmed" && o.start <= now) {
       buttons.completed = t("Completata", "已到店完成", "Completed");
       buttons[o.receipt.source ? "no_show" : "review"] = t(
         "Assenza",
@@ -1107,8 +1126,31 @@ export function Merchant({ l, t }: Props) {
             </button>
           )}
         </div>
+        {tab === 4 && (
+          <Clients
+            shop={account.shop || s}
+            t={t}
+            l={l}
+            save={async (data) => {
+              await call("manualBook", data);
+              setCalendarView(true);
+              setCalendarDate(data.date);
+              feedback("repeat");
+              show(0);
+            }}
+          />
+        )}
         {tab === 0 && (
           <>
+            {notice === "repeat" && (
+              <div className="notice" role="status">
+                {t(
+                  "Nuovo appuntamento confermato.",
+                  "已为老顾客预约，安排已加入日历。",
+                  "Repeat booking added to the calendar.",
+                )}
+              </div>
+            )}
             {notice === "manualMoved" && (
               <div className="notice" role="status">
                 {t(
@@ -1478,7 +1520,7 @@ export function Merchant({ l, t }: Props) {
             <label className="checkbox">
               <input
                 type="checkbox"
-                checked={s.autoApprove ?? false}
+                checked={s.autoApprove ?? true}
                 onChange={(e) =>
                   patch({
                     autoApprove: e.target.checked,
@@ -1487,9 +1529,9 @@ export function Merchant({ l, t }: Props) {
                 }
               />
               {t(
-                "Approva automaticamente",
-                "自动通过预约申请",
-                "Automatically approve requests",
+                "Prenotazione diretta con caparra",
+                "开放时段直接付定金，无需审批",
+                "Direct booking with deposit, no approval",
               )}
             </label>
             {!s.autoApprove && (
@@ -1512,11 +1554,17 @@ export function Merchant({ l, t }: Props) {
               </label>
             )}
             <p>
-              {t(
-                "Le nuove richieste bloccano l’orario. Dopo l’approvazione il cliente ha fino a 2 ore per pagare, prima dell’appuntamento. Caparra del 25% arrotondata per eccesso a multipli di 5 €, fino al totale.",
-                "新申请会保留时段。审批通过后，顾客须在 2 小时内、预约开始前支付定金。定金按 25% 向上取整至 €5 的倍数，最高不超过总价。",
-                "New requests hold a slot. After approval, customers have up to 2 hours to pay before their visit. Deposits are 25% rounded up to a multiple of €5, capped at the total.",
-              )}
+              {s.autoApprove
+                ? t(
+                    "Il cliente sceglie un orario libero e paga subito. Caparra del 25% arrotondata per eccesso a multipli di 5 €, fino al totale.",
+                    "顾客选择开放时段，付定金即确认。定金为总价的 25%，向上取整至 €5 的倍数，最高不超过总价。",
+                    "Customers select an opening and pay to confirm. Deposits are 25% rounded up to a multiple of €5, capped at the total.",
+                  )
+                : t(
+                    "Le nuove richieste bloccano l’orario. Dopo l’approvazione il cliente ha fino a 2 ore per pagare, prima dell’appuntamento. Caparra del 25% arrotondata per eccesso a multipli di 5 €, fino al totale.",
+                    "新申请会保留时段。审批通过后，顾客须在 2 小时内、预约开始前支付定金。定金按 25% 向上取整至 €5 的倍数，最高不超过总价。",
+                    "New requests hold a slot. After approval, customers have up to 2 hours to pay before their visit. Deposits are 25% rounded up to a multiple of €5, capped at the total.",
+                  )}
             </p>
             <h3>Stripe · {t("Email", "邮件", "Email")}</h3>
             <div className="notice">
