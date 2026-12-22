@@ -250,6 +250,7 @@ export const seed: Shop = {
   close: 1200,
   days,
   live: false,
+  autoApprove: true,
   revision: 0,
   services: baseServices,
   team: [

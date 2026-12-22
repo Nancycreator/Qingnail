@@ -12,7 +12,16 @@ import {
   dateText,
   serviceLabel,
 } from "./model";
-import { api, Bill, Deadline, Modal, errorText, Loading } from "./ui";
+import {
+  api,
+  Bill,
+  Deadline,
+  Modal,
+  errorText,
+  Loading,
+  useBookingClock,
+  onMounted,
+} from "./ui";
 import { CalendarCheck, Copy, ChevronLeft } from "lucide-react";
 const read = (): Record<string, string> =>
   JSON.parse(localStorage.getItem("reservations") || "{}");
@@ -28,16 +37,10 @@ export function status(o: Order, t: T) {
       "等待商家审批",
       "Awaiting salon approval",
     ),
-    awaiting_payment: t(
-      "Approvata · Da pagare",
-      "已通过 · 待付定金",
-      "Approved · Deposit due",
-    ),
+    awaiting_payment: t("Caparra da pagare", "待付定金", "Deposit due"),
     rejected: t("Richiesta rifiutata", "商家已拒绝", "Request declined"),
     no_show: t("Assente", "未到店", "No-show"),
-    cancelled: o.receipt.source
-      ? t("Appuntamento annullato", "预约已取消", "Booking cancelled")
-      : t("Richiesta annullata", "申请已取消", "Request cancelled"),
+    cancelled: t("Appuntamento annullato", "预约已取消", "Booking cancelled"),
     pending: t("Pagamento in attesa", "等待付款确认", "Payment pending"),
     expired: t("Scaduta", "已超时", "Expired"),
     confirmed: t("Prenotazione confermata", "预约已确认", "Booking confirmed"),
@@ -91,7 +94,7 @@ export function History({
   const latest = useRef(0);
   const [mine, orders] = useState<Order[]>([]);
   const all = read(),
-    now = Date.now();
+    now = useBookingClock();
   async function load(
     secret: string | undefined,
     op = "lookup",
@@ -126,30 +129,32 @@ export function History({
       if (seq === latest.current && !bg) wait(false);
     }
   }
+  const lookup = React.useEffectEvent((booking: string, bg: boolean) =>
+    load(all[booking], "lookup", bg, booking),
+  );
+  const report = React.useEffectEvent((e: unknown) => err(errorText(e, t)));
+  const hasCode = !!all[initial];
   useEffect(() => {
-    if (initial && (all[initial] || email))
-      load(all[initial], "lookup", false, initial);
-  }, [initial, email]);
+    if (initial && (hasCode || email))
+      return onMounted(() => void lookup(initial, false));
+  }, [initial, email, hasCode]);
   useEffect(() => {
     let active = true;
-    if (email && !current)
+    if (email && !current?.id)
       api("customerOrders")
         .then((r) => {
           if (active) orders(r.orders);
         })
         .catch((e) => {
-          if (active) err(errorText(e, t));
+          if (active) report(e);
         });
     return () => {
       active = false;
     };
   }, [email, current?.id]);
   useEffect(() => {
-    if (!action && !busy && current && awaiting(current.status)) {
-      const interval = setInterval(
-        () => load(all[current.id], "lookup", true),
-        6000,
-      );
+    if (!action && !busy && current?.id && awaiting(current.status)) {
+      const interval = setInterval(() => lookup(current.id, true), 6000);
       return () => clearInterval(interval);
     }
   }, [current?.status, current?.id, busy, action]);

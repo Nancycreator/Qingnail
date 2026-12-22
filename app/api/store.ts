@@ -79,7 +79,7 @@ export const schema = z
     close: z.number().int().max(1439),
     days: days.min(1),
     live: z.boolean(),
-    autoApprove: z.boolean().default(false),
+    autoApprove: z.boolean().default(true),
     approvalHours: z.number().int().min(1).max(72).default(12),
     team: z
       .array(
@@ -141,6 +141,7 @@ export const guest = z.object({
 });
 function readProfile(raw: string) {
   const shop = withStaffHours(JSON.parse(raw) as Shop);
+  shop.autoApprove ??= true;
   shop.services = shop.services.map((item) => bookingService(shop.id, item));
   return shop;
 }
@@ -194,18 +195,19 @@ export type Row = Omit<Order, "receipt"> & {
   checkout: string | null;
 };
 export function view(row: Row): Order {
-  const {
-    digest: _,
-    customer: _customer,
-    payment: __,
-    mail: _mail,
-    checkout: _checkout,
-    receipt,
-    ...rest
-  } = row;
+  // Only expose the booking fields. Future internal columns must stay private.
   return {
-    ...rest,
-    receipt: JSON.parse(receipt),
+    id: row.id,
+    shop: row.shop,
+    staff: row.staff,
+    start: row.start,
+    end: row.end,
+    created: row.created,
+    changed: row.changed,
+    expires: row.expires,
+    mode: row.mode,
+    reason: row.reason,
+    receipt: JSON.parse(row.receipt),
     status:
       awaiting(row.status) && row.expires <= Date.now()
         ? "expired"
@@ -220,23 +222,30 @@ export async function insert(
   duration: number,
   code: string,
   customer: string | null = null,
+  direct = false,
 ) {
   const id = crypto.randomUUID(),
     mode = shop.live ? "stripe" : "demo",
     now = Date.now(),
     end = start + duration * MIN;
   const manual = !!receipt.source;
-  const status = manual
-    ? "confirmed"
-    : shop.autoApprove
-      ? "awaiting_payment"
-      : "awaiting_approval";
-  const expires = manual
-    ? 0
-    : shop.autoApprove
-      ? paymentDeadline(start, now)
-      : approvalDeadline(shop, start, now);
-  requireThat(manual ? start > now - 15 * MIN : expires > now, "conflict");
+  const simulated = direct && shop.autoApprove && !shop.live;
+  const status =
+    manual || simulated
+      ? "confirmed"
+      : shop.autoApprove
+        ? "awaiting_payment"
+        : "awaiting_approval";
+  const expires =
+    manual || simulated
+      ? 0
+      : shop.autoApprove
+        ? paymentDeadline(start, now)
+        : approvalDeadline(shop, start, now);
+  requireThat(
+    manual ? start > now - 15 * MIN : simulated ? start > now : expires > now,
+    "conflict",
+  );
   // SQLite serializes this entire check-and-insert, including overlapping services.
   const inserted = await sql(
     `INSERT INTO bookings(id,digest,shop,staff,start,end,created,expires,mode,status,receipt,changed,mail,customer)
@@ -254,7 +263,7 @@ export async function insert(
     status,
     JSON.stringify(receipt),
     now,
-    shop.live && !manual ? status : null,
+    shop.live && !manual && !direct ? status : null,
     customer,
     shop.id,
     mode,

@@ -16,11 +16,13 @@ import {
   calendarVisit,
   MIN,
   ymd,
+  plusDay,
 } from "./model";
 import { Modal, errorText } from "./ui";
 
 export type Opening = { date: string; staff: string; start: number };
 export type ManualInput = Opening & {
+  repeatOf?: string;
   source: "phone" | "walkin";
   name: string;
   phone: string;
@@ -42,7 +44,8 @@ export function eligibleServices(shop: Shop, p: Staff) {
 export function ManualBooking({
   shop,
   orders,
-  opening,
+  opening: initial,
+  repeat,
   now,
   l,
   t,
@@ -53,6 +56,7 @@ export function ManualBooking({
   shop: Shop;
   orders: Order[];
   opening: Opening;
+  repeat?: Order;
   now: number;
   l: Lang;
   t: T;
@@ -60,6 +64,7 @@ export function ManualBooking({
   close: () => void;
   example?: boolean;
 }) {
+  const [opening, change] = useState(initial);
   const p = shop.team.find((person) => person.id === opening.staff)!;
   const services = eligibleServices(shop, p);
   const busy = orders.filter(
@@ -73,13 +78,21 @@ export function ManualBooking({
   const [source, choose] = useState<ManualInput["source"]>("walkin");
   const [start, move] = useState(opening.start);
   const [ids, pick] = useState<string[]>(() => {
+    if (repeat)
+      return repeat.receipt.items
+        .map((i) => i.id)
+        .filter((id) => services.some((s) => s.id === id));
     const first = services.find((s) =>
       times([s]).some((slot) => slot.ms === opening.start),
     );
     return first ? [first.id] : [];
   });
-  const [name, identify] = useState(example ? "Demo" : "");
-  const [phone, contact] = useState("");
+  const [name, identify] = useState(
+    repeat?.receipt.name ?? (example ? "Demo" : ""),
+  );
+  const [phone, contact] = useState(
+    shop.live ? (repeat?.receipt.phone ?? "") : "",
+  );
   const [notes, note] = useState("");
   const [pending, wait] = useState(false),
     [error, fail] = useState("");
@@ -90,7 +103,9 @@ export function ManualBooking({
   const variable = items.some((s) => s.quote);
   const time = (ms: number) =>
     dateText(ms, l, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  const title = t("Nuovo appuntamento", "新增预约", "New booking");
+  const title = repeat
+    ? t("Prenota di nuovo", "再次预约", "Book again")
+    : t("Nuovo appuntamento", "新增预约", "New booking");
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (pending || !selected || !name.trim()) return;
@@ -99,6 +114,7 @@ export function ManualBooking({
     try {
       await save({
         ...opening,
+        repeatOf: repeat?.id,
         shop: shop.id,
         revision: shop.revision,
         start,
@@ -122,15 +138,70 @@ export function ManualBooking({
       }}
     >
       <form className="manualForm stack" onSubmit={submit}>
-        <strong>
-          {p.name} ·{" "}
-          {dateText(opening.start, l, {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          })}{" "}
-          · {t("Roma", "罗马时间", "Rome")}
-        </strong>
+        {repeat ? (
+          <>
+            <div className="fields repeatFields">
+              <label>
+                {t("Data · Roma", "日期 · 罗马时间", "Date · Rome")}
+                <input
+                  type="date"
+                  min={ymd(now)}
+                  max={plusDay(ymd(now), 60)}
+                  required
+                  value={opening.date}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      change({ ...opening, date: e.target.value });
+                      move(0);
+                    }
+                  }}
+                />
+              </label>
+              <label>
+                {t("Professionista", "美甲师", "Professional")}
+                <select
+                  value={opening.staff}
+                  onChange={(e) => {
+                    const next = shop.team.find(
+                      (person) => person.id === e.target.value,
+                    )!;
+                    const can = eligibleServices(shop, next);
+                    pick(ids.filter((id) => can.some((s) => s.id === id)));
+                    change({ ...opening, staff: next.id });
+                    move(0);
+                  }}
+                >
+                  {shop.team.map((person) => (
+                    <option key={person.id} value={person.id}>
+                      {person.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {repeat.receipt.items.some(
+              (i) => !services.some((s) => s.id === i.id),
+            ) && (
+              <small role="status">
+                {t(
+                  "Alcuni servizi precedenti non sono disponibili. Controlla il listino attuale.",
+                  "部分原项目已下架或该员工无法提供，请按现价重新选项目。",
+                  "Some previous services are unavailable. Review the current menu.",
+                )}
+              </small>
+            )}
+          </>
+        ) : (
+          <strong>
+            {p.name} ·{" "}
+            {dateText(opening.start, l, {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            })}{" "}
+            · {t("Roma", "罗马时间", "Rome")}
+          </strong>
+        )}
         <div className="viewSwitch">
           {(["walkin", "phone"] as const).map((s) => (
             <button
@@ -164,6 +235,7 @@ export function ManualBooking({
             autoComplete="off"
             required
             maxLength={80}
+            readOnly={!!repeat}
             value={name}
             onChange={(e) => identify(e.target.value)}
           />
@@ -175,6 +247,7 @@ export function ManualBooking({
               type="tel"
               autoComplete="off"
               maxLength={30}
+              readOnly={!!repeat}
               value={phone}
               onChange={(e) => contact(e.target.value)}
             />
@@ -224,11 +297,13 @@ export function ManualBooking({
           >
             {!selected && (
               <option value="">
-                {t(
-                  "Scegli un altro orario",
-                  "请另选时间",
-                  "Select another time",
-                )}
+                {repeat && slots.length
+                  ? t("Scegli orario", "选择时间", "Choose time")
+                  : t(
+                      "Scegli un altro orario",
+                      "请另选时间",
+                      "Select another time",
+                    )}
               </option>
             )}
             {slots.map((x) => (
@@ -238,12 +313,12 @@ export function ManualBooking({
             ))}
           </select>
         </label>
-        {!selected && (
+        {!selected && (!repeat || !slots.length) && (
           <small role="alert">
             {t(
-              "La durata non è disponibile a quest’ora. Cambia servizio o orario.",
-              "这个时段已被占用或时长不足，请换项目或时间。",
-              "This time is unavailable or too short. Change the time or service.",
+              "Nessun orario disponibile. Cambia data, servizio o orario.",
+              "当前无合适空档，请换日期、项目或时间。",
+              "No matching slot. Change date, service or time.",
             )}
           </small>
         )}

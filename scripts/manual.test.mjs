@@ -73,6 +73,7 @@ test("E-007: manual confirmation, atomic occupancy, reschedule and cancellation 
   const date = plusDay(ymd(now), 15 - weekday(ymd(now)));
   data.services = seed.services.slice(0, 2);
   data.team[0].away = [plusDay(date, 1)];
+  data.autoApprove = false;
   const { shop } = await request("save", { data }, cookie);
   const slot = slotsFor(shop, shop.services, date, "", [], now)[0];
   const input = {

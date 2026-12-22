@@ -30,6 +30,7 @@ import {
   atRome,
   cats,
   depositFor,
+  money,
   slotsFor,
   capable,
   lengthFor,
@@ -51,7 +52,9 @@ import {
   demo,
   errorText,
   useLanguage,
+  onMounted,
 } from "./ui";
+import { ClientExample } from "./clients";
 import { seed } from "./seed";
 import { History, remember } from "./history";
 import { Customer } from "./customer";
@@ -73,7 +76,7 @@ export default function Page() {
   const [panel, show] = useState(""),
     [business, admin] = useState(false),
     [merchantToken, setMerchantToken] = useState(""),
-    [example, preview] = useState(false),
+    [example, preview] = useState(""),
     [order, openOrder] = useState(""),
     [message, notify] = useState("");
   const [step, go] = useState<Step>(0),
@@ -157,6 +160,7 @@ export default function Page() {
     err("");
     agree(false);
     consent(false);
+    if (next === 1) taken(null);
     go(next);
 
     requestAnimationFrame(() =>
@@ -184,7 +188,7 @@ export default function Page() {
     pick(0);
     periodSelect(0);
   }
-  useEffect(() => {
+  const openLocation = React.useEffectEvent(() => {
     const params = new URLSearchParams(location.search),
       slug = params.get("s") || "qing-nail";
     if (params.has("merchant")) {
@@ -192,7 +196,7 @@ export default function Page() {
         const proof = location.hash.slice("#merchant-reset=".length);
         history.replaceState(history.state, "", "/?merchant=1");
         setMerchantToken(/^[a-f0-9]{64}$/.test(proof) ? proof : "invalid");
-      } else preview(params.get("preview") === "calendar");
+      } else preview(params.get("preview") || "");
       admin(true);
       return;
     }
@@ -234,12 +238,13 @@ export default function Page() {
         err(e.message);
         if (slug !== "qing-nail") show("missing");
       });
+  });
+  useEffect(() => {
+    return onMounted(() => openLocation());
   }, []);
   useEffect(() => {
     if (step !== 1 || !first) return;
     let valid = true;
-    err("");
-    taken(null);
     api("slots", { shop: id, date: first, span: Math.min(7, 61 - week) })
       .then((r) => {
         if (valid) {
@@ -291,6 +296,7 @@ export default function Page() {
         start,
         staff: slot.person.id,
         deposit,
+        checkout: !!s.autoApprove,
         accountEmail: account || null,
         accept: check,
         early,
@@ -299,6 +305,18 @@ export default function Page() {
         ...(s.live ? contact : {}),
       });
       if (result.code) remember(result.order.id, result.code);
+      if (result.url) {
+        location.assign(result.url);
+        return;
+      }
+      if (result.checkoutFailed)
+        notify(
+          t(
+            "Riprova il pagamento dalla prenotazione.",
+            "支付页面暂时无法打开，请在预约详情重试。",
+            "Retry payment from your booking.",
+          ),
+        );
       openOrder(result.order.id);
       show("history");
       go(0);
@@ -408,7 +426,9 @@ export default function Page() {
               }}
             />
           </main>
-        ) : example ? (
+        ) : example === "clients" ? (
+          <ClientExample l={l} t={t} />
+        ) : example === "calendar" ? (
           <CalendarExample l={l} t={t} />
         ) : (
           <Merchant l={l} t={t} />
@@ -426,7 +446,9 @@ export default function Page() {
   const title = [
     t("Scegli i servizi", "选择服务", "Choose services"),
     t("Scegli data e ora", "选择日期和时间", "Choose date & time"),
-    t("Conferma la richiesta", "确认预约申请", "Review your request"),
+    s.autoApprove
+      ? t("Prenota e paga", "预约并付定金", "Book and pay")
+      : t("Conferma la richiesta", "确认预约申请", "Review your request"),
   ];
   const all = t(
     "Prima disponibilità",
@@ -496,11 +518,13 @@ export default function Page() {
   );
   const btnFav = t("Preferiti", "收藏", "Favourite");
   function setWeek(n: number) {
+    err("");
     from(n);
     taken(null);
     chooseDay("");
   }
   function refreshSlots() {
+    err("");
     taken(null);
     pick(0);
     day(date);
@@ -800,7 +824,10 @@ export default function Page() {
                               key={x.ms}
                               aria-pressed={start === x.ms}
                               className={start === x.ms ? "on" : ""}
-                              onClick={() => pick(x.ms)}
+                              onClick={() => {
+                                pick(x.ms);
+                                if (s.autoApprove) jump(2);
+                              }}
                             >
                               {x.label}
                             </button>
@@ -890,16 +917,7 @@ export default function Page() {
                     )}
                   </button>
                 )}
-                {!s.live ? (
-                  <div className="notice">
-                    {demo(t)}{" "}
-                    {t(
-                      "Non servono dati personali.",
-                      "无需提交个人信息。",
-                      "No personal information needed.",
-                    )}
-                  </div>
-                ) : (
+                {s.live && (
                   <>
                     {(["name", "phone", "email"] as const).map((field, i) => (
                       <label key={field}>
@@ -954,26 +972,37 @@ export default function Page() {
                   </details>
                 )}
                 <div className="notice">
-                  <b>
-                    {s.autoApprove
-                      ? t(
-                          "Approvazione automatica",
-                          "自动通过申请",
-                          "Automatic approval",
-                        )
-                      : t(
-                          `Tempo massimo di risposta · ${s.approvalHours ?? 12} ore`,
-                          `商家审批时限最长为 ${s.approvalHours ?? 12} 小时`,
-                          `Maximum review time · ${s.approvalHours ?? 12} hours`,
-                        )}
-                  </b>
-                  <p>
-                    {t(
-                      "L’invio blocca l’orario senza addebiti. Dopo l’approvazione paga da «Le mie prenotazioni» entro 2 ore e prima dell’appuntamento. Alla scadenza l’orario si libera.",
-                      "提交申请只保留时段，不扣款。通过后请在 2 小时内、预约开始前到「我的预约」支付定金，超时自动释放时段。",
-                      "Submitting holds your slot at no charge. After approval, pay in My bookings within 2 hours and before your visit. Expired holds are released.",
-                    )}
-                  </p>
+                  {!s.live && <small>{demo(t)}</small>}
+                  {(s.live || !s.autoApprove) && (
+                    <>
+                      <b>
+                        {s.autoApprove
+                          ? t(
+                              "Prenotazione immediata",
+                              "支付后自动确认",
+                              "Instant booking",
+                            )
+                          : t(
+                              `Tempo massimo di risposta · ${s.approvalHours ?? 12} ore`,
+                              `商家审批时限最长为 ${s.approvalHours ?? 12} 小时`,
+                              `Maximum review time · ${s.approvalHours ?? 12} hours`,
+                            )}
+                      </b>
+                      <p>
+                        {s.autoApprove
+                          ? t(
+                              "Paga la caparra per confermare. Se interrompi il pagamento, riprendi da Le mie prenotazioni entro 2 ore e prima dell’appuntamento.",
+                              "支付定金后即确认。若中途退出，可在 2 小时内且预约开始前从「我的预约」继续付款。",
+                              "Pay the deposit to confirm. Resume an interrupted payment in My bookings within 2 hours and before your visit.",
+                            )
+                          : t(
+                              "L’invio blocca l’orario senza addebiti. Dopo l’approvazione paga da «Le mie prenotazioni» entro 2 ore e prima dell’appuntamento. Alla scadenza l’orario si libera.",
+                              "提交申请只保留时段，不扣款。通过后请在 2 小时内、预约开始前到「我的预约」支付定金，超时自动释放时段。",
+                              "Submitting holds your slot at no charge. After approval, pay in My bookings within 2 hours and before your visit. Expired holds are released.",
+                            )}
+                      </p>
+                    </>
+                  )}
                 </div>
                 <details>
                   <summary>
@@ -1020,11 +1049,21 @@ export default function Page() {
                 >
                   {saving
                     ? "…"
-                    : t(
-                        "Invia richiesta",
-                        "提交预约申请",
-                        "Submit booking request",
-                      )}
+                    : s.autoApprove
+                      ? (s.live
+                          ? t("Prenota e paga", "预约并付定金", "Book and pay")
+                          : t(
+                              "Simula pagamento",
+                              "模拟支付并预约",
+                              "Simulate payment",
+                            )) +
+                        " · " +
+                        money(deposit, l)
+                      : t(
+                          "Invia richiesta",
+                          "提交预约申请",
+                          "Submit booking request",
+                        )}
                 </button>
               </form>
             )}
@@ -1050,10 +1089,10 @@ export default function Page() {
           <button className="bare" onClick={() => show("policy")}>
             {t("Condizioni di prenotazione", "预约条款", "Booking terms")}
           </button>
-          <a href="/?merchant=1">{area}</a>
+          <a href="?merchant=1">{area}</a>
         </footer>
       </main>
-      {!!items.length && step !== 2 && (
+      {!!items.length && step !== 2 && !(step === 1 && s.autoApprove) && (
         <div className="orderBar">
           <button className="bare" onClick={() => show("bag")}>
             {items.length}{" "}
@@ -1093,9 +1132,9 @@ export default function Page() {
       {panel === "missing" && (
         <Modal
           title={t("Salone non trovato", "未找到店铺", "Salon not found")}
-          close={() => location.assign("/")}
+          close={() => location.assign(shopPath("qing-nail"))}
         >
-          <a href="/">Qing Nail</a>
+          <a href={shopPath("qing-nail")}>Qing Nail</a>
         </Modal>
       )}
       {panel === "about" && (

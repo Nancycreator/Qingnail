@@ -1,9 +1,20 @@
 import { z } from "zod";
 import { manualSlots, type Shop } from "../model";
-import { display, insert, occupied, requireThat, validDay } from "./store";
+import { clientRef } from "./clients";
+import {
+  sql,
+  type Row,
+  view,
+  display,
+  insert,
+  occupied,
+  requireThat,
+  validDay,
+} from "./store";
 
 const manual = z.object({
   shop: z.string(),
+  repeatOf: z.string().uuid().optional(),
   revision: z.number().int(),
   staff: z.string().min(1),
   date: z.string(),
@@ -27,7 +38,17 @@ export async function manualBook(shop: Shop, body: unknown) {
     (x) => x.ms === b.start && x.person.id === b.staff,
   );
   requireThat(slot, "conflict");
-  const phone = shop.live ? b.phone : "";
+  const previous = b.repeatOf
+    ? await sql(
+        "SELECT * FROM bookings WHERE id=? AND shop=? AND mode=?",
+        b.repeatOf,
+        shop.id,
+        shop.live ? "stripe" : "demo",
+      ).first<Row>()
+    : null;
+  requireThat(!b.repeatOf || previous, "missing");
+  const original = previous ? view(previous).receipt : undefined;
+  const phone = shop.live ? (original?.phone ?? b.phone) : "";
   requireThat(
     !phone ||
       (/^[+0-9 ()-]+$/.test(phone) && phone.replace(/\D/g, "").length >= 6),
@@ -39,7 +60,8 @@ export async function manualBook(shop: Shop, body: unknown) {
       items,
       person: slot.person.name,
       source: b.source,
-      name: b.name,
+      name: original?.name ?? b.name,
+      clientRef: previous ? await clientRef(previous) : undefined,
       phone,
       notes: shop.live ? b.notes : "",
       email: "",

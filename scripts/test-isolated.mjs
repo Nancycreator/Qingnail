@@ -73,7 +73,15 @@ for (const suite of ["manual", "approval", "booking"]) {
     });
     const env = { ...process.env, QING_TEST_PORT: String(port) };
     if (suite === "manual") {
-      run(["--test", "scripts/manual.test.mjs"], env);
+      run(
+        [
+          "--test",
+          "--test-concurrency=1",
+          "scripts/manual.test.mjs",
+          "scripts/e009.test.mjs",
+        ],
+        { ...env, QING_TEST_STATE: state },
+      );
       continue;
     }
     if (suite === "approval") {

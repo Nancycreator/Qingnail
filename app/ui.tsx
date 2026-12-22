@@ -7,7 +7,6 @@ import {
   Check,
   Globe2,
   ShieldCheck,
-  CalendarDays,
   MapPin,
   Clock3,
   Phone,
@@ -27,7 +26,6 @@ import {
   priceLabel,
   cancellationWindow,
   rangeLimit,
-  serviceLabel,
   zone,
   dateText,
   DAY,
@@ -134,6 +132,8 @@ export async function api(op: string, data: object = {}) {
     rev: number;
     order: import("./model").Order;
     url?: string;
+    more?: boolean;
+    checkoutFailed?: boolean;
     code: string;
     orders: import("./model").Order[];
     mail?: boolean;
@@ -151,6 +151,31 @@ export async function api(op: string, data: object = {}) {
   };
   if (!r.ok || result.error) throw new Error(result.error || "network");
   return result;
+}
+// Only start the lookup if this mount survived React's initial cleanup.
+// This also avoids consuming one-time URL fragments twice in Strict Mode.
+export function onMounted(callback: () => void) {
+  let active = true;
+  queueMicrotask(() => {
+    if (active) callback();
+  });
+  return () => {
+    active = false;
+  };
+}
+// Keep time-sensitive actions current even when the booking view is idle.
+export function useBookingClock() {
+  const [now, tick] = useState(Date.now);
+  useEffect(() => {
+    const update = () => tick(Date.now());
+    const timer = setInterval(update, 15000);
+    window.addEventListener("focus", update);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", update);
+    };
+  }, []);
+  return now;
 }
 export function useLanguage() {
   const [pref, change] = useState("it"),
@@ -419,9 +444,9 @@ export function Policy({ t }: { t: T }) {
       </b>
       <p>
         {t(
-          "Dopo l’approvazione versi il 25% arrotondato per eccesso al multiplo di 5 € più vicino, fino al totale. La caparra viene scalata per intero dal conto. Rimborso integrale se annulli con almeno 24 ore di anticipo. In caso di disdetta tardiva o mancata presentazione che costituisca grave inadempimento a te imputabile, il salone può recedere e trattenere la caparra. Se è il salone a essere inadempiente, puoi recedere ed esigere il doppio.",
-          "商家同意后支付定金。按订单总额的 25% 向上取整至 €5 的倍数，最高不超过订单总额。结账时全额抵扣。提前至少 24 小时取消全额退还。逾期取消或未到店，若构成顾客应负责的重大违约，商家可解除合同并保留定金。若商家违约，顾客可解除合同并要求双倍返还。",
-          "After approval, pay 25% rounded up to the next multiple of €5, capped at the total. The full deposit comes off your final bill. Cancel at least 24 hours in advance for a full refund. If a late cancellation or missed visit is a serious breach attributable to you, the salon may terminate and retain the deposit. If the salon is in breach, you may terminate and claim twice the deposit.",
+          "La caparra è il 25% arrotondato per eccesso al multiplo di 5 € più vicino, fino al totale. La caparra viene scalata per intero dal conto. Rimborso integrale se annulli con almeno 24 ore di anticipo. In caso di disdetta tardiva o mancata presentazione che costituisca grave inadempimento a te imputabile, il salone può recedere e trattenere la caparra. Se è il salone a essere inadempiente, puoi recedere ed esigere il doppio.",
+          "定金按订单总额的 25% 向上取整至 €5 的倍数，最高不超过订单总额。结账时全额抵扣。提前至少 24 小时取消全额退还。逾期取消或未到店，若构成顾客应负责的重大违约，商家可解除合同并保留定金。若商家违约，顾客可解除合同并要求双倍返还。",
+          "The deposit is 25% rounded up to the next multiple of €5, capped at the total. The full deposit comes off your final bill. Cancel at least 24 hours in advance for a full refund. If a late cancellation or missed visit is a serious breach attributable to you, the salon may terminate and retain the deposit. If the salon is in breach, you may terminate and claim twice the deposit.",
         )}
       </p>
       <p>
@@ -486,11 +511,7 @@ export function Bill({
             ? t("Caparra versata", "已付定金", "Deposit paid")
             : closed
               ? t("Caparra prevista", "原定定金", "Original deposit")
-              : t(
-                  "Caparra dopo l’approvazione",
-                  "审批通过后付定金",
-                  "Deposit after approval",
-                )}
+              : t("Caparra", "预约定金", "Deposit")}
         </span>
         <b>{money(deposit, l)}</b>
       </div>

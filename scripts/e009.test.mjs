@@ -163,3 +163,116 @@ test("E-009: direct trial checkout, private history and same-shop repeat only", 
     orders.every((o) => !("digest" in o || "customer" in o || "payment" in o)),
   );
 });
+
+import { DatabaseSync } from "node:sqlite";
+import { globSync } from "node:fs";
+import { join, basename } from "node:path";
+
+test("E-009: page through older visits, exclude trial data and rebook from the current menu", async () => {
+  const dir = process.env.QING_TEST_STATE;
+  assert.ok(dir && basename(dir).startsWith("qing-test-"));
+  const file = globSync("**/*.sqlite", { cwd: dir }).find((name) =>
+    /^[a-f0-9]{64}\.sqlite$/.test(basename(name)),
+  );
+  assert.ok(file);
+  const { cookie } = await request("register", {
+    name: "Archive",
+    person: "Giulia",
+    email: randomUUID() + "@example.test",
+    password: randomUUID(),
+  });
+  const { shop } = await request("account", {}, cookie);
+  const { shop: seed, now } = await request("shop");
+  const item = seed.services[0];
+  shop.services = [{ ...item, price: 5300 }];
+  shop.live = true;
+  delete shop.autoApprove;
+  const prior = {
+    name: "Test A",
+    phone: "+39 000 111-2222",
+    person: "Giulia",
+    items: [item],
+    notes: "hidden",
+    email: "private@example.test",
+    total: item.price,
+    deposit: 500,
+    lang: "it",
+  };
+  const db = new DatabaseSync(join(dir, file));
+  try {
+    db.prepare("UPDATE shops SET profile=? WHERE id=?").run(
+      JSON.stringify(shop),
+      shop.id,
+    );
+    const add = db.prepare(
+      "INSERT INTO bookings(id,digest,shop,staff,start,end,created,expires,mode,status,receipt,changed) VALUES (?,?,?,?,?,?,?,0,?,'completed',?,?)",
+    );
+    for (let i = 0; i < 103; i++) {
+      const start = now - (i + 100) * m.DAY;
+      add.run(
+        randomUUID(),
+        randomUUID(),
+        shop.id,
+        shop.team[0].id,
+        start,
+        start + 30 * m.MIN,
+        now,
+        i === 0 ? "demo" : "stripe",
+        JSON.stringify(prior),
+        now,
+      );
+    }
+  } finally {
+    db.close();
+  }
+  assert.equal(
+    (await request("shop", { shop: shop.id })).shop.autoApprove,
+    true,
+  );
+  const page = await request("clientHistory", {}, cookie);
+  assert.equal(page.orders.length, 100);
+  assert.ok(page.more);
+  const { created, id } = page.orders.at(-1);
+  const tail = await request(
+    "clientHistory",
+    { cursor: { created, id } },
+    cookie,
+  );
+  assert.equal(tail.orders.length, 2);
+  assert.equal(tail.more, false);
+  const rows = page.orders.concat(tail.orders);
+  assert.equal(new Set(rows.map((o) => o.id)).size, 102);
+  assert.ok(
+    rows.every(
+      (o) => o.mode === "stripe" && !o.receipt.email && !o.receipt.notes,
+    ),
+  );
+  const [profile] = m.clientProfiles(rows, shop);
+  assert.equal(profile.visits, 102);
+  assert.equal(profile.spend, 102 * item.price);
+  assert.ok(m.clientMatches(profile, "1112222"));
+  const date = plusDay(ymd(now), 15 - weekday(ymd(now)));
+  const slot = slotsFor(shop, shop.services, date, "", [], now)[0];
+  const input = {
+    repeatOf: id,
+    name: "Different",
+    phone: "1234567",
+    source: "phone",
+    shop: shop.id,
+    revision: shop.revision,
+    date,
+    staff: slot.person.id,
+    start: slot.ms,
+    items: [item.id],
+    lang: "it",
+  };
+  const result = await request("manualBook", input, cookie);
+  assert.ok(result.orders, result.error);
+  const [repeat] = result.orders;
+  assert.equal(repeat.receipt.name, prior.name);
+  assert.equal(repeat.receipt.phone, prior.phone);
+  assert.equal(repeat.receipt.total, 5300);
+  assert.equal(repeat.receipt.deposit, 0);
+  assert.equal(repeat.receipt.notes, "");
+  assert.equal((await request("manualBook", input, cookie)).error, "conflict");
+});

@@ -12,7 +12,7 @@ import {
   weekday,
 } from "../app/model.ts";
 
-test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified payment, mail, calendar and late refund", async () => {
+test("B-003/N-001/C-001/E-009: signed decisions, direct and approval checkout, verified payment, mail, calendar and late refund", async () => {
   const secret = randomUUID(),
     job = randomUUID(),
     origin = "https://booking.example.test";
@@ -21,7 +21,8 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
     refunds = [],
     closed = [],
     unexpected = [];
-  let failNext = false;
+  let failNext = false,
+    failCheckout = false;
   const url = "https://checkout.stripe.com/c/pay/test";
   const mf = new Miniflare({
     modules: [
@@ -54,6 +55,10 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
         return Response.json({ id: randomUUID() });
       }
       if (request.url === "https://api.stripe.com/v1/checkout/sessions") {
+        if (failCheckout) {
+          failCheckout = false;
+          return Response.json({ error: "unavailable" }, { status: 503 });
+        }
         charges.push(new URLSearchParams(await request.text()));
         return Response.json({ id: "cs_mock", url });
       }
@@ -283,6 +288,15 @@ test("B-003/N-001/C-001: signed decisions, approval-only checkout, verified paym
     assert.equal((await webhook(direct.order.id)).status, 200);
     assert.equal(await status(direct.code), "confirmed");
     assert.equal(emails.length, sent + 2);
+    failCheckout = true;
+    const retry = await book(7200000, true);
+    assert.ok(retry.checkoutFailed);
+    assert.equal(await status(retry.code), "awaiting_payment");
+    assert.equal((await api("pay", { code: retry.code })).url, url);
+    assert.equal((await api("pay", { code: retry.code })).url, url);
+    assert.equal(charges.length, 5);
+    assert.equal((await webhook(retry.order.id)).status, 200);
+    assert.equal(await status(retry.code), "confirmed");
     assert.deepEqual(unexpected, []);
   } finally {
     await mf.dispose();

@@ -76,6 +76,7 @@ test("B-002: hold → merchant decision → separate payment → credit once at 
   const { shop: data } = await request("account", {}, cookie);
   const { shop: seed, now } = await request("shop");
   data.services = [{ ...seed.services[0], price: 5300, quote: "da €53" }];
+  data.autoApprove = false;
   const { shop } = await request("save", { data }, cookie);
   const date = model.plusDay(
     model.ymd(now),

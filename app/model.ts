@@ -90,6 +90,7 @@ export type Shop = {
 };
 export type Busy = { staff: string; start: number; end: number };
 export type Receipt = {
+  clientRef?: string;
   source?: "walkin" | "phone";
   items: Service[];
   person: string;
@@ -308,7 +309,7 @@ export function law(n: number) {
   );
 }
 export const serviceLabel = (s: Service, l: Lang) => s[l] || s.it;
-export const policyVersion = "2026-12-b";
+export const policyVersion = "2026-12-c";
 
 // All money is in cents. Compute once on the combined minimum, not per item.
 export function depositFor(total: number) {
@@ -469,4 +470,83 @@ export function dayPlan(
     end: Math.ceil(last / hour) * hour,
     count: visits.length,
   };
+}
+
+// A name alone is not an identity. Without a usable phone we only join
+// bookings via an explicit repeat or a shop-scoped account reference.
+function phoneKey(text: string) {
+  return text
+    .replace(/[^\d+]/g, "")
+    .replace(/^(?:\+39|0039)/, "")
+    .replace(/\D/g, "");
+}
+export function clientProfiles(orders: Order[], shop: Shop) {
+  const groups = new Map<string, Order[]>();
+  for (const o of orders) {
+    if (o.shop !== shop.id || o.mode !== (shop.live ? "stripe" : "demo"))
+      continue;
+    const r = o.receipt,
+      phone = phoneKey(r.phone);
+    const key =
+      shop.live &&
+      phone.length >= 6 &&
+      !/^0+$/.test(phone) &&
+      searchable(r.name)
+        ? "phone:" + phone + ":" + searchable(r.name)
+        : "ref:" + (r.clientRef || o.id);
+    const group = groups.get(key) ?? [];
+    group.push(o);
+    groups.set(key, group);
+  }
+  return Array.from(groups, ([key, history]) => {
+    history.sort((a, b) => b.start - a.start);
+    const recent = history[0],
+      done = history.filter((o) => o.status === "completed");
+    const counts = new Map<string, { item: Service; count: number }>();
+    const staff = new Map<string, { name: string; count: number }>();
+    let spend = 0;
+    for (const o of done) {
+      const r = o.receipt;
+      spend += r.finalTotal ?? r.total;
+      for (const item of r.items) {
+        const freq = counts.get(item.id) ?? { item, count: 0 };
+        freq.count++;
+        counts.set(item.id, freq);
+      }
+      const person = staff.get(o.staff) ?? { name: r.person, count: 0 };
+      person.count++;
+      staff.set(o.staff, person);
+    }
+    const frequent = (a: { count: number }, b: { count: number }) =>
+      b.count - a.count;
+    // Trial numbers are fictional and derived for display only.
+    const demoNumber = Array.from(key).reduce(
+      (a, c) => (a * 31 + c.charCodeAt(0)) % 1000000,
+      0,
+    );
+    const phone = shop.live
+      ? recent.receipt.phone
+      : "000 " + String(demoNumber).padStart(6, "0");
+    return {
+      key,
+      history,
+      phone,
+      name: recent.receipt.name,
+      visits: done.length,
+      spend,
+      repeat: done[0] ?? recent,
+      services: Array.from(counts.values()).sort(frequent),
+      person: Array.from(staff.values()).sort(frequent)[0]?.name,
+    };
+  }).sort((a, b) => b.history[0].start - a.history[0].start);
+}
+export function clientMatches(
+  p: { name: string; phone: string },
+  term: string,
+) {
+  const q = searchable(term);
+  if (!q || searchable(p.name).includes(q)) return true;
+  if (!/^[+\d\s()-]+$/.test(term)) return false;
+  const digits = phoneKey(term);
+  return !!digits && phoneKey(p.phone).includes(digits);
 }
